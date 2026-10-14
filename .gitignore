@@ -1,0 +1,36 @@
+
+# ==============================
+# NODE.JS / REACT / ELECTRON
+# ==============================
+node_modules/
+dist/
+out/
+release/
+coverage/
+*.log
+
+# ==============================
+# VARIABLES DE ENTORNO
+# ==============================
+.env
+.env.*
+!.env.example
+
+# ==============================
+# VISUAL STUDIO / .NET
+# ==============================
+.vs/
+**/bin/
+**/obj/
+*.user
+
+# ==============================
+# SISTEMA OPERATIVO
+# ==============================
+.DS_Store
+Thumbs.db
+
+# ==============================
+# ARCHIVOS LOCALES
+# ==============================
+*.tsbuildinfo
