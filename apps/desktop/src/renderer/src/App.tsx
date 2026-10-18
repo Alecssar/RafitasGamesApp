@@ -1,29 +1,29 @@
-
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { DesktopSidebar, type DesktopPage } from '@/components/layout/DesktopSidebar'
+import { LoginPage } from '@/features/auth/pages/LoginPage'
+import { CajaActualPage } from '@/features/jornada/pages/CajaActualPage'
+import { ConsolasPage } from '@/features/sesiones/pages/ConsolasPage'
+import { ApartadosPage } from '@/features/apartados/pages/ApartadosPage'
+import { DesveladasPage } from '@/features/desveladas/pages/DesveladasPage'
 
-function App(): React.JSX.Element {
-  const [contador, setContador] = useState(0)
-
+export default function App(): React.JSX.Element {
+  const [entered, setEntered] = useState(false)
+  const [page, setPage] = useState<DesktopPage>('jornada')
   return (
-<div className="flex min-h-screen flex-col items-center justify-center gap-5 bg-blue-950 text-white">
-      <h1 className="text-3xl font-bold text-blue-600">
-        Rafitas Games
-      </h1>
-
-      <p className="text-gray-600">
-        Electron + React + Tailwind + shadcn/ui
-      </p>
-
-      <p className="text-2xl font-semibold">
-        Contador: {contador}
-      </p>
-
-      <Button onClick={() => setContador(contador + 1)}>
-        Aumentar contador
-      </Button>
+    <div className="dark min-h-screen bg-background text-foreground">
+      {!entered ? (
+        <LoginPage onEnter={() => setEntered(true)} />
+      ) : (
+        <div className="flex min-h-screen">
+          <DesktopSidebar page={page} onNavigate={setPage} onExit={() => setEntered(false)} />
+          <main className="min-w-0 flex-1 p-6 lg:p-8 xl:p-10">
+            {page === 'jornada' && <CajaActualPage />}
+            {page === 'consolas' && <ConsolasPage />}
+            {page === 'apartados' && <ApartadosPage />}
+            {page === 'desveladas' && <DesveladasPage />}
+          </main>
+        </div>
+      )}
     </div>
   )
 }
-
-export default App
