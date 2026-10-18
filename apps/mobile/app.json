@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Rafitas Games",
+    "slug": "rafitas-games-mobile-demo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0E0F12",
+    "android": {
+      "package": "com.rafitasgames.mobiledemo"
+    },
+    "ios": {
+      "supportsTablet": false
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}
