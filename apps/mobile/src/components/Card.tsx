@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { colors, fonts, radius } from '../constants/theme';
-import type { BadgeTone } from '../types';
+import type { BadgeTone } from '../types/index';
 import { StatusBadge } from './StatusBadge';
 
 interface CardProps {

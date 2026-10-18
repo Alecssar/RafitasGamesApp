@@ -21,7 +21,7 @@ import type {
   Reservation,
   SessionMode,
   Transfer,
-} from '../types';
+} from '../types/index';
 
 interface NewSessionInput {
   consoleId: number;

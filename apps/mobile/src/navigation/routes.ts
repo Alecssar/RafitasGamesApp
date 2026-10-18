@@ -1,7 +1,7 @@
 // Rutas de la demo. La navegación es local (sin librerías externas) para
 // mantener el proyecto ligero; cada ruta indica qué pestaña queda resaltada.
 
-import type { Overnight, SessionMode } from '../types';
+import type { Overnight, SessionMode } from '../types/index';
 
 export type TabKey = 'inicio' | 'consolas' | 'caja' | 'mas';
 

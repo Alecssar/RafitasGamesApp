@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { colors, fonts, radius } from '../constants/theme';
-import type { BadgeTone } from '../types';
+import type { BadgeTone } from '../types/index';
 
 export const toneColors: Record<BadgeTone, { fg: string; bg: string }> = {
   green: { fg: colors.green, bg: colors.greenBg },

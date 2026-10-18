@@ -4,7 +4,7 @@
 // la configuración administrativa del Dueño.
 // ============================================================
 
-import type { ConsoleType } from '../types';
+import type { ConsoleType } from '../types/index';
 
 export const BUSINESS_NAME = 'Rafitas Games';
 

@@ -4,7 +4,7 @@ import {
   HOURLY_RATE,
   PROMOTIONS,
 } from '../constants/business';
-import type { ConsoleType, SessionMode } from '../types';
+import type { ConsoleType, SessionMode } from '../types/index';
 import { money } from './format';
 
 export interface SessionOption {

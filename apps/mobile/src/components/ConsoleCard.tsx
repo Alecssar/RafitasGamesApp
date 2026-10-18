@@ -3,7 +3,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { colors, fonts } from '../constants/theme';
-import type { BadgeTone, ConsoleStatus, GameConsole } from '../types';
+import type { BadgeTone, ConsoleStatus, GameConsole } from '../types/index';
 import { consoleName } from '../utils/format';
 import { toneColors } from './StatusBadge';
 

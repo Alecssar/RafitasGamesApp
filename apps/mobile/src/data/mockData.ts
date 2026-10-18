@@ -15,7 +15,7 @@ import type {
   Overnight,
   Reservation,
   Transfer,
-} from '../types';
+} from '../types/index';
 
 // DEMO DATA - distribución temporal para presentación.
 // Reemplazar con datos reales de API/BD.

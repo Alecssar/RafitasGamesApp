@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { colors, fonts, radius } from '../constants/theme';
-import type { BadgeTone } from '../types';
+import type { BadgeTone } from '../types/index';
 import { StatusDot } from './StatusBadge';
 
 interface Props {

@@ -1,5 +1,5 @@
 import { OVERNIGHT_MIN_DEPOSIT_RATE, OVERNIGHT_PRICE_PER_PERSON } from '../constants/business';
-import type { GameConsole, Overnight } from '../types';
+import type { GameConsole, Overnight } from '../types/index';
 
 type Draft = Pick<Overnight, 'consoles' | 'payments'>;
 
