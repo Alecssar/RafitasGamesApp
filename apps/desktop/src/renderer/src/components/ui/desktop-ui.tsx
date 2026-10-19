@@ -105,14 +105,17 @@ export function Field({
     </label>
   )
 }
+
 export function DemoButton({
   children,
   secondary = false,
-  className
+  className,
+  onClick
 }: {
   children: ReactNode
   secondary?: boolean
   className?: string
+  onClick?: () => void
 }): React.JSX.Element {
   const [notice, setNotice] = useState(false)
   return (
@@ -120,11 +123,11 @@ export function DemoButton({
       <Button
         variant={secondary ? 'secondary' : 'default'}
         className="h-12 w-full min-w-48 rounded-xl px-4 font-bold"
-        onClick={() => setNotice(!notice)}
+        onClick={onClick ?? (() => setNotice(!notice))}
       >
         {children}
       </Button>
-      {notice && (
+      {notice && !onClick && (
         <p role="status" className="mt-2 max-w-80 text-xs text-muted-foreground">
           Vista de demostración. Esta acción estará disponible al conectar la operación.
         </p>
@@ -132,6 +135,7 @@ export function DemoButton({
     </div>
   )
 }
+
 export function RecordsTable({
   rows
 }: {
