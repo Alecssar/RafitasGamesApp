@@ -1,6 +1,11 @@
+import { useState } from 'react'
 import { ChevronRight, Coins, Wallet } from 'lucide-react'
 import { DemoButton, Field, PageHeader, Panel, StatCard } from '@/components/ui/desktop-ui'
 import { cn } from '@/lib/utils'
+import { AperturaJornadaPage } from './AperturaJornadaPage'
+import { PrecortePage } from './PrecortePage'
+
+type Vista = 'resumen' | 'apertura' | 'precorte'
 
 const movements = [
   ['10:35', 'Cobro', 'Sesión Consola 08', '+$19'],
@@ -10,12 +15,21 @@ const movements = [
 ]
 
 export function CajaActualPage(): React.JSX.Element {
+  const [vista, setVista] = useState<Vista>('resumen')
+
+  if (vista === 'apertura') return <AperturaJornadaPage onVolver={() => setVista('resumen')} />
+  if (vista === 'precorte') return <PrecortePage onVolver={() => setVista('resumen')} />
+
   return (
     <>
       <PageHeader
         title="Jornada / Caja actual"
         subtitle="Resumen de fondos, ingresos, transferencias y retiros"
       />
+      <div className="mb-4 flex gap-3">
+        <DemoButton onClick={() => setVista('apertura')}>Apertura de jornada</DemoButton>
+        <DemoButton onClick={() => setVista('precorte')}>Pre corte</DemoButton>
+      </div>
       <div className="mb-7 grid grid-cols-2 gap-5 xl:mt-14 xl:grid-cols-4">
         <StatCard label="Fondo inicial" value="$ 500.00" note="Efectivo al inicio de la jornada" />
         <StatCard
