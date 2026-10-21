@@ -1,4 +1,5 @@
 using RafitasGames.Infrastructure;
+using RafitasGames.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,6 +13,23 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
+
+
+// Carga manual de datos SOLO para desarrollo local.
+// No se ejecuta en los inicios normales de la API.
+if (app.Configuration.GetValue<bool>("SeedDevelopmentData"))
+{
+    if (!app.Environment.IsDevelopment())
+        throw new InvalidOperationException(
+            "La carga inicial de prueba solo se permite en Development.");
+
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<RafitasGamesDbContext>();
+    await DatosIniciales.CargarAsync(db);
+    Console.WriteLine("Datos iniciales de desarrollo cargados correctamente.");
+}
+
+
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
