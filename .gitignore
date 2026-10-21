@@ -23,6 +23,7 @@ coverage/
 **/bin/
 **/obj/
 *.user
+*.suo
 
 # ==============================
 # SISTEMA OPERATIVO
