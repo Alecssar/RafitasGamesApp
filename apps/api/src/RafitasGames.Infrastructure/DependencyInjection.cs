@@ -2,7 +2,8 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using RafitasGames.Infrastructure.Persistence;
-
+using RafitasGames.Application.Features.Consolas.Interfaces;
+using RafitasGames.Infrastructure.Services.Consolas;
 namespace RafitasGames.Infrastructure;
 
 public static class DependencyInjection
@@ -18,7 +19,7 @@ public static class DependencyInjection
 
         services.AddDbContext<RafitasGamesDbContext>(options =>
             options.UseNpgsql(connectionString));
-
+        services.AddScoped<IConsolaConsultaService, ConsolasConsultaService>();
         return services;
     }
 }
