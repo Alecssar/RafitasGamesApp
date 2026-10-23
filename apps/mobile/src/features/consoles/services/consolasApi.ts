@@ -1,4 +1,4 @@
-
+import { obtenerUrlBaseApi } from '../../../config/api';
 import type {
   ConsoleStatus,
   ConsoleType,
@@ -54,13 +54,8 @@ function adaptarConsola(dto: ConsolaApiDto): ConsolaVista {
 export async function obtenerConsolas(
   signal?: AbortSignal
 ): Promise<ConsolaVista[]> {
-  const baseUrl = process.env.EXPO_PUBLIC_API_URL;
-
-  if (!baseUrl) {
-    throw new Error('EXPO_PUBLIC_API_URL no está configurada');
-  }
-
-  const response = await fetch(
+    const baseUrl = obtenerUrlBaseApi();
+    const response = await fetch(
     `${baseUrl.replace(/\/+$/, '')}/api/consolas`,
     {
       method: 'GET',
