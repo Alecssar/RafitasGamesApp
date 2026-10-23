@@ -50,4 +50,17 @@ public sealed class ConsolasController : ControllerBase
         return Ok(consola);
     }
 
+    [HttpGet("resumen")]
+    [ProducesResponseType(
+        typeof(ConsolasResumenDto),
+        StatusCodes.Status200OK)]
+    public async Task<ActionResult<ConsolasResumenDto>> ObtenerResumen(
+        CancellationToken cancellationToken)
+    {
+        var resumen = await _consolaService
+            .ObtenerResumenAsync(cancellationToken);
+
+        return Ok(resumen);
+    }
+
 }

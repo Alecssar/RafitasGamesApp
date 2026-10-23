@@ -13,4 +13,6 @@ public interface IConsolaConsultaService
     Task<ConsolasDto?> ObtenerPorIdAsync(
         int claveConsola,
         CancellationToken cancellationToken = default);
+    Task<ConsolasResumenDto> ObtenerResumenAsync(
+     CancellationToken cancellationToken = default);
 }

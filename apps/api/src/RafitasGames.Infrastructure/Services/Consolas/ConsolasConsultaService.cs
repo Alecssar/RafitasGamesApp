@@ -83,4 +83,42 @@ public sealed class ConsolasConsultaService : IConsolaConsultaService
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<ConsolasResumenDto> ObtenerResumenAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var conteos = await _context.Consolas
+            .AsNoTracking()
+            .Where(consola => !consola.Eliminado)
+            .Join(
+                _context.EstadosConsola,
+                consola => consola.ClaveEstadoConsola,
+                estado => estado.ClaveEstadoConsola,
+                (consola, estado) => new
+                {
+                    Estado = estado.Nombre
+                }
+            )
+            .GroupBy(resultado => resultado.Estado)
+            .Select(grupo => new
+            {
+                Estado = grupo.Key,
+                Cantidad = grupo.Count()
+            })
+            .ToListAsync(cancellationToken);
+
+        var resumen = conteos.ToDictionary(
+            x => x.Estado,
+            x => x.Cantidad
+        );
+
+        return new ConsolasResumenDto(
+            TotalConsolas: conteos.Sum(x => x.Cantidad),
+            Disponibles: resumen.GetValueOrDefault("Disponible"),
+            Ocupadas: resumen.GetValueOrDefault("Ocupada"),
+            Apartadas: resumen.GetValueOrDefault("Apartada"),
+            Pausadas: resumen.GetValueOrDefault("Pausada")
+        );
+    }
+
+
 }
