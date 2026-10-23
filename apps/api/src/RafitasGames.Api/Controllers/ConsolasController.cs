@@ -28,4 +28,26 @@ public sealed class ConsolasController : ControllerBase
 
         return Ok(consolas);
     }
+
+
+    [HttpGet("{id:int}")]
+    [ProducesResponseType(
+        typeof(ConsolasDto),
+        StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ConsolasDto>> ObtenerPorId(
+        int id,
+        CancellationToken cancellationToken)
+    {
+        var consola = await _consolaService
+            .ObtenerPorIdAsync(id, cancellationToken);
+
+        if (consola is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(consola);
+    }
+
 }

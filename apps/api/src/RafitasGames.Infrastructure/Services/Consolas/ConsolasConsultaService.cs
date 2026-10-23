@@ -47,4 +47,40 @@ public sealed class ConsolasConsultaService : IConsolaConsultaService
             ))
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<ConsolasDto?> ObtenerPorIdAsync(
+        int claveConsola,
+        CancellationToken cancellationToken = default)
+    {
+        return await _context.Consolas
+            .AsNoTracking()
+            .Where(consola =>
+                consola.ClaveConsola == claveConsola &&
+                !consola.Eliminado)
+            .Join(
+                _context.TiposConsola,
+                consola => consola.ClaveTipoConsola,
+                tipo => tipo.ClaveTipoConsola,
+                (consola, tipo) => new { consola, tipo }
+            )
+            .Join(
+                _context.EstadosConsola,
+                resultado => resultado.consola.ClaveEstadoConsola,
+                estado => estado.ClaveEstadoConsola,
+                (resultado, estado) => new
+                {
+                    resultado.consola,
+                    resultado.tipo,
+                    estado
+                }
+            )
+            .Select(resultado => new ConsolasDto(
+                resultado.consola.ClaveConsola,
+                resultado.consola.NumeroConsola,
+                resultado.tipo.Nombre,
+                resultado.estado.Nombre
+            ))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
 }
