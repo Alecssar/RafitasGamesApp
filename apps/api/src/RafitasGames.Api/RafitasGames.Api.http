@@ -1,0 +1,6 @@
+@RafitasGames.Api_HostAddress = http://localhost:5004
+
+GET {{RafitasGames.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
