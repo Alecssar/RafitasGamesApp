@@ -23,6 +23,7 @@ public static class DependencyInjection
             options.UseNpgsql(connectionString));
         services.AddScoped<IConsolaConsultaService, ConsolasConsultaService>();
         services.AddScoped<ICotizacionSesionService, CotizacionSesionService>();
+        services.AddScoped<IConsultaOpcionesSesionService, ConsultaOpcionesSesionService>();
         return services;
     }
 }

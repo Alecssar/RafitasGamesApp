@@ -11,11 +11,13 @@ namespace RafitasGames.Api.Controllers;
 public sealed class SesionesController : ControllerBase
 {
     private readonly ICotizacionSesionService _cotizacionService;
-
+    private readonly IConsultaOpcionesSesionService _opcionesService;
     public SesionesController(
-        ICotizacionSesionService cotizacionService)
+        ICotizacionSesionService cotizacionService,
+         IConsultaOpcionesSesionService opcionesService)
     {
         _cotizacionService = cotizacionService;
+        _opcionesService = opcionesService;
     }
 
     [HttpPost("cotizacion")]
@@ -61,4 +63,44 @@ public sealed class SesionesController : ControllerBase
                 statusCode: StatusCodes.Status409Conflict);
         }
     }
+
+    [HttpGet("opciones/{claveConsola:int}")]
+    [ProducesResponseType(
+        typeof(IReadOnlyList<OpcionSesionDto>),
+        StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<IReadOnlyList<OpcionSesionDto>>>
+        ObtenerOpciones(
+            int claveConsola,
+            CancellationToken cancellationToken)
+    {
+        try
+        {
+            var opciones = await _opcionesService
+                .ObtenerOpcionesAsync(claveConsola, cancellationToken);
+
+            return Ok(opciones);
+        }
+        catch (ArgumentException ex)
+        {
+            return Problem(
+                detail: ex.Message,
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return Problem(
+                detail: ex.Message,
+                statusCode: StatusCodes.Status404NotFound);
+        }
+        catch (CotizacionConflictoException ex)
+        {
+            return Problem(
+                detail: ex.Message,
+                statusCode: StatusCodes.Status409Conflict);
+        }
+    }
+
 }
