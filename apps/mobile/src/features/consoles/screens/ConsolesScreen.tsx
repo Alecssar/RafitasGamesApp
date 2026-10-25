@@ -2,6 +2,8 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
+import { useNavigation } from '../../../navigation/NavigationContext';
+
 import { Card } from '../../../components/Card';
 import { ConsoleCard } from '../../../components/ConsoleCard';
 import { ScreenContainer } from '../../../components/ScreenContainer';
@@ -13,6 +15,7 @@ import {
 } from '../services/consolasApi';
 
 export function ConsolesScreen() {
+  const { navigate } = useNavigation();
   const [consoles, setConsoles] = useState<ConsolaVista[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -65,12 +68,21 @@ export function ConsolesScreen() {
 
   // Temporal: las operaciones internas todavía utilizan DemoStore.
   // Se habilitarán al integrar los endpoints reales de sesiones.
-  const open = (c: ConsolaVista) => {
+
+const open = (c: ConsolaVista) => {
+  if (c.status !== 'Disponible') {
     Alert.alert(
-      `Consola ${c.numeroConsola}`,
-      'La consulta de consolas ya utiliza PostgreSQL. Las acciones de sesiones y apartados están pendientes de integración con el backend.'
+      'Consola no disponible',
+      `La consola ${c.numeroConsola} no está disponible para configurar una sesión.`
     );
-  };
+    return;
+  }
+
+  navigate('SessionConfig', {
+    consoleId: c.claveConsola,
+  });
+};
+
 
   // Distribución original: dos consolas por fila.
   const rows: ConsolaVista[][] = [];

@@ -95,3 +95,47 @@ export async function obtenerConsolas(
     return adaptarConsola(dto as unknown as ConsolaApiDto);
   });
 }
+
+export async function obtenerConsolaPorClave(
+  claveConsola: number,
+  signal?: AbortSignal
+): Promise<ConsolaVista> {
+  if (!Number.isInteger(claveConsola) || claveConsola <= 0) {
+    throw new Error('Identificador de consola inválido.');
+  }
+
+  const baseUrl = obtenerUrlBaseApi();
+
+  const respuesta = await fetch(
+    `${baseUrl.replace(/\/+$/, '')}/api/consolas/${claveConsola}`,
+    {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal,
+    }
+  );
+
+  if (!respuesta.ok) {
+    throw new Error(`Error HTTP ${respuesta.status}`);
+  }
+
+  const data: unknown = await respuesta.json();
+
+  if (data === null || typeof data !== 'object' ||
+      Array.isArray(data)) {
+    throw new Error('Respuesta de consola inválida.');
+  }
+
+  const dto = data as Record<string, unknown>;
+
+  if (
+    !Number.isInteger(dto.claveConsola) ||
+    !Number.isInteger(dto.numeroConsola) ||
+    typeof dto.tipoConsola !== 'string' ||
+    typeof dto.estadoConsola !== 'string'
+  ) {
+    throw new Error('Datos de consola inválidos.');
+  }
+
+  return adaptarConsola(dto as unknown as ConsolaApiDto);
+}
