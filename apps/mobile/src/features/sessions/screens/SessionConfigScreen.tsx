@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { PrimaryButton } from '../../../components/Buttons';
@@ -7,34 +7,158 @@ import { SelectField, Stepper } from '../../../components/Fields';
 import { ScreenContainer } from '../../../components/ScreenContainer';
 import { CONTROLS_INCLUDED, CONTROLS_MAX } from '../../../constants/business';
 import { colors, fonts } from '../../../constants/theme';
+
 import { useNavigation, useRouteParams } from '../../../navigation/NavigationContext';
-import { useDemoStore } from '../../../store/DemoStore';
+
+
 import type { SessionMode } from '../../../types/index';
 import { notify } from '../../../utils/alerts';
 import { pad2 } from '../../../utils/format';
-import { sessionOptions } from '../../../utils/pricing';
+
+import {
+  obtenerConsolaPorClave,
+  type ConsolaVista,
+} from '../../consoles/services/consolasApi';
+
+import {
+  obtenerOpcionesSesion,
+  cotizarSesion,
+  type OpcionSesionDto,
+} from '../services/sesionesApi';
+
+
 
 const MODES: SessionMode[] = ['Fijo', 'Promoción', 'Abierto'];
 
 export function SessionConfigScreen() {
   const { consoleId } = useRouteParams('SessionConfig');
+
   const { navigate } = useNavigation();
-  const { consoles } = useDemoStore();
-  const item = consoles.find((c) => c.id === consoleId)!;
 
   const [mode, setMode] = useState<SessionMode | null>(null);
   const [optionIndex, setOptionIndex] = useState<number | null>(null);
   const [controls, setControls] = useState(CONTROLS_INCLUDED);
+  const [consolaApi, setConsolaApi] = useState<ConsolaVista | null>(null);
+  const [opcionesApi, setOpcionesApi] = useState<OpcionSesionDto[]>([]);
+  const [cargandoApi, setCargandoApi] = useState(true);
+  const [errorApi, setErrorApi] = useState<string | null>(null);
 
-  const options = useMemo(() => (mode ? sessionOptions(item.type, mode) : []), [mode, item.type]);
+  useEffect(() => {
+  const controller = new AbortController();
 
-  const onContinue = () => {
-    if (!mode) return notify('Falta información', 'Selecciona la modalidad de la sesión.');
-    if (optionIndex === null || options[optionIndex]?.disabled) {
-      return notify('Falta información', 'Selecciona una duración o promoción vigente.');
+  const cargarConfiguracion = async () => {
+    setCargandoApi(true);
+    setErrorApi(null);
+
+    try {
+      const [consola, opciones] = await Promise.all([
+        obtenerConsolaPorClave(consoleId, controller.signal),
+        obtenerOpcionesSesion(consoleId, controller.signal),
+      ]);
+
+      if (!controller.signal.aborted) {
+        setConsolaApi(consola);
+        setOpcionesApi(opciones);
+      }
+    } catch (error: unknown) {
+      if (!controller.signal.aborted) {
+        setErrorApi(
+          error instanceof Error
+            ? error.message
+            : 'No fue posible consultar la configuración.'
+        );
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setCargandoApi(false);
+      }
     }
-    navigate('SessionSummary', { consoleId, mode, optionIndex, controls });
   };
+
+  void cargarConfiguracion();
+
+  return () => {
+    controller.abort();
+  };
+}, [consoleId]);
+
+
+
+
+
+
+
+const options = useMemo(() => {
+  if (!mode) return [];
+
+  return opcionesApi
+    .filter((opcion) => opcion.modalidad === mode)
+    .map((opcion) => ({
+      label: opcion.etiqueta,
+      hours: opcion.duracionMinutos === null
+        ? null
+        : opcion.duracionMinutos / 60,
+      price: opcion.precioBase,
+      disabled: false,
+    }));
+}, [mode, opcionesApi]);
+
+
+
+const onContinue = async () => {
+  if (cargandoApi || errorApi || !consolaApi) {
+    return notify(
+      'Error de conexión',
+      errorApi ?? 'La información todavía no está disponible.'
+    );
+  }
+
+  if (consolaApi.status !== 'Disponible') {
+    return notify('Consola no disponible', 'No se puede cotizar esta consola.');
+  }
+
+  if (!mode || optionIndex === null) {
+    return notify('Falta información', 'Selecciona modalidad y duración.');
+  }
+
+  const seleccion = opcionesApi
+    .filter((opcion) => opcion.modalidad === mode)[optionIndex];
+
+  if (!seleccion) {
+    return notify('Opción inválida', 'Selecciona una opción vigente.');
+  }
+
+  try {
+    const cotizacion = await cotizarSesion({
+      claveConsola: consolaApi.claveConsola,
+      modalidad: mode,
+      cantidadControles: controls,
+      duracionMinutos: mode === 'Fijo'
+        ? seleccion.duracionMinutos
+        : null,
+      clavePromocion: mode === 'Promoción'
+        ? seleccion.clavePromocion
+        : null,
+    });
+
+    navigate('SessionSummary', {
+      consoleId: consolaApi.claveConsola,
+      mode,
+      optionIndex,
+      controls,
+      cotizacion,
+      numeroConsola: consolaApi.numeroConsola,
+      tipoConsola: consolaApi.type,
+    });
+  } catch (error: unknown) {
+    notify(
+      'Error al cotizar',
+      error instanceof Error ? error.message : 'Error desconocido.'
+    );
+  }
+};
+
+
 
   return (
     <ScreenContainer title="Configurar sesión">
@@ -44,9 +168,16 @@ export function SessionConfigScreen() {
         <Text style={styles.label}>Consola</Text>
         <View style={styles.readonly}>
           <Text style={styles.readonlyText}>
-            {pad2(item.id)} · {item.type}
+            {cargandoApi
+            ? 'Cargando consola...'
+            : errorApi
+            ? 'Error al consultar consola'
+            : consolaApi
+            ? `${pad2(consolaApi.numeroConsola)} · ${consolaApi.type}`
+            : 'Consola no disponible'}
           </Text>
         </View>
+
 
         <View style={styles.gap} />
         <SelectField
@@ -59,8 +190,9 @@ export function SessionConfigScreen() {
           }))}
           onChange={(m) => {
             setMode(m);
-            const next = sessionOptions(item.type, m);
-            setOptionIndex(next.length === 1 && !next[0].disabled ? 0 : null);
+          const next = opcionesApi.filter((opcion) => opcion.modalidad === m);
+          setOptionIndex(next.length > 0 ? 0 : null);
+
           }}
         />
 

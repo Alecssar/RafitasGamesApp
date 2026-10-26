@@ -1,14 +1,13 @@
-import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
-import calendarIcon from '@/assets/icons8-calendar-32.png'
+import { useRef, useState } from 'react'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { faCalendar } from '@fortawesome/free-regular-svg-icons'
+import { faCircleChevronDown } from '@fortawesome/free-solid-svg-icons'
 import { DemoButton, PageHeader, Panel, StatCard } from '@/components/ui/desktop-ui'
 import { cn } from '@/lib/utils'
 
 // ---------- Tipos ----------
 type Estado = 'Vigente' | 'Atendido' | 'Liberado'
-type Vista = 'lista' | 'nuevo' | 'detalle' // pantallas de la página
-type Tipo = 'X' | 'S' // Series X o Series S
-
+type Vista = 'lista' | 'nuevo' | 'detalle'
 type Apartado = {
   id: string
   cliente: string
@@ -18,75 +17,51 @@ type Apartado = {
   estado: Estado
 }
 
-type Consola = { numero: string; tipo: Tipo }
-
 // ---------- Datos fijos ----------
 const TEXTO_TOLERANCIA = '10 minutos'
+const consolas = Array.from({ length: 13 }, (_, i) => String(i + 1).padStart(2, '0')) // 01 a 13
 
-// 13 consolas: 6 Series X y 7 Series S
-const consolas: Consola[] = [
-  ...['01', '02', '03', '04', '05', '06'].map((numero) => ({ numero, tipo: 'X' as Tipo })),
-  ...['07', '08', '09', '10', '11', '12', '13'].map((numero) => ({ numero, tipo: 'S' as Tipo }))
-]
-const tiposOrden: Tipo[] = ['X', 'S']
-
-// Filas del panel "Condiciones"
 const condiciones = [
   ['Anticipo', 'No aplica'],
   ['Vigencia', 'Solo mismo día'],
   ['Tolerancia', TEXTO_TOLERANCIA]
 ]
 
-// Colores de cada estado en la tabla
+// Colores de etiquetas: se usan en condiciones, menú de consolas y estados de la tabla
+const colores = {
+  ambar: 'border-amber-500/70 bg-amber-950/40 text-amber-400',
+  verde: 'border-emerald-500/70 bg-emerald-950/60 text-emerald-500',
+  rojo: 'border-red-500/70 bg-red-950/50 text-red-500',
+  azul: 'border-sky-500/70 bg-sky-950/60 text-sky-400'
+}
 const estadoStyles: Record<Estado, string> = {
-  Vigente: 'border-emerald-500/70 bg-emerald-950/60 text-emerald-500',
-  Atendido: 'border-sky-500/70 bg-sky-950/60 text-sky-400',
-  Liberado: 'border-red-500/70 bg-red-950/60 text-red-500'
+  Vigente: colores.verde,
+  Atendido: colores.azul,
+  Liberado: colores.rojo
 }
 
 // Datos iniciales (viven en memoria mientras la app esté abierta)
 const apartadosIniciales: Apartado[] = [
-  {
-    id: 'AP-001',
-    cliente: 'Cliente ejemplo',
-    contacto: '9931234567',
-    consola: '04',
-    hora: '18:30',
-    estado: 'Vigente'
-  },
-  {
-    id: 'AP-002',
-    cliente: 'Cliente ejemplo',
-    contacto: '9937654321',
-    consola: '05',
-    hora: '20:20',
-    estado: 'Vigente'
-  }
+  { id: 'AP-001', cliente: 'Cliente ejemplo', contacto: '9931234567', consola: '04', hora: '18:30', estado: 'Vigente' },
+  { id: 'AP-002', cliente: 'Cliente ejemplo', contacto: '9937654321', consola: '05', hora: '20:20', estado: 'Vigente' }
 ]
+const vacio = { cliente: '', contacto: '', consola: '', hora: '' }
 
 // ---------- Estilos reutilizados ----------
 const inputBase =
   'flex h-11 w-full items-center justify-between rounded-xl border border-border bg-secondary px-4 text-left text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary'
 const deshabilitado = 'cursor-not-allowed opacity-50'
 const errorBorde = 'border-red-500 focus:border-red-500'
+const celda = 'rounded-xl px-3 py-4' // celdas de la tabla
 
 // ---------- Funciones de apoyo ----------
+const nombreConsola = (n: string): string => `Consola ${n}`
 
-// Busca una consola por su número
-const buscarConsola = (numero: string): Consola | undefined =>
-  consolas.find((c) => c.numero === numero)
-
-// Texto de la consola, ej. "Consola 04 · Series X"
-const nombreConsola = (numero: string): string => {
-  const c = buscarConsola(numero)
-  return c ? `Consola ${c.numero} · Series ${c.tipo}` : `Consola ${numero}`
-}
-
-// Da formato al teléfono: 993 123 4567
+// Teléfono con formato: 993 123 4567
 const formatoTelefono = (v: string): string =>
   v.length === 10 ? `${v.slice(0, 3)} ${v.slice(3, 6)} ${v.slice(6)}` : v
 
-// Genera el siguiente folio (AP-003, AP-004...) sin repetir
+// Siguiente folio (AP-003, AP-004...) sin repetir
 const siguienteId = (lista: Apartado[]): string => {
   const max = lista.reduce((m, a) => Math.max(m, Number(a.id.slice(3)) || 0), 0)
   return `AP-${String(max + 1).padStart(3, '0')}`
@@ -94,129 +69,124 @@ const siguienteId = (lista: Apartado[]): string => {
 
 // ---------- Validaciones ----------
 const LETRAS = 'A-Za-zÁÉÍÓÚÜÑáéíóúüñ'
-const REGEX_NO_PERMITIDO = new RegExp(`[^${LETRAS}\\s]`, 'g')
-const REGEX_NO_LETRA = new RegExp(`[^${LETRAS}]`, 'g')
-
-// Deja solo letras y espacios (bloquea números y símbolos)
-const soloLetras = (v: string): string => v.replace(REGEX_NO_PERMITIDO, '')
-
-// Deja solo números, máximo 10
+const soloLetras = (v: string): string => v.replace(new RegExp(`[^${LETRAS}\\s]`, 'g'), '')
 const soloDigitos = (v: string): string => v.replace(/\D/g, '').slice(0, 10)
 
-// Nombre completo
+// Nombre completo: mínimo 2 palabras, cada una de 2 letras o más
 const nombreValido = (v: string): boolean => {
   const partes = v.trim().split(/\s+/).filter(Boolean)
-  return partes.length >= 2 && partes.every((p) => p.replace(REGEX_NO_LETRA, '').length >= 2)
+  const noLetra = new RegExp(`[^${LETRAS}]`, 'g')
+  return partes.length >= 2 && partes.every((p) => p.replace(noLetra, '').length >= 2)
 }
-
-// Teléfono válido: exactamente 10 dígitos
 const telefonoValido = (v: string): boolean => /^\d{10}$/.test(v)
 
+// ---------- Componentes pequeños ----------
 
+// Tarjeta con título y texto de ayuda opcional (rojo si hay error)
 function FieldCard({
   label,
+  hint,
+  error,
   children
 }: {
   label: string
+  hint?: string
+  error?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <div className="rounded-2xl border border-border bg-card p-4">
       <p className="mb-3 text-xs font-semibold text-muted-foreground">{label}</p>
       {children}
+      {hint && (
+        <p className={cn('mt-2 text-xs', error ? 'text-red-500' : 'text-muted-foreground')}>
+          {hint}
+        </p>
+      )}
     </div>
   )
 }
 
-function Badge({ children }: { children: React.ReactNode }): React.JSX.Element {
+// Campo de texto con borde rojo si hay error
+function Entrada({
+  error,
+  ...props
+}: React.InputHTMLAttributes<HTMLInputElement> & { error?: boolean }): React.JSX.Element {
+  return <input className={cn(inputBase, error && errorBorde)} autoComplete="off" {...props} />
+}
+
+// Etiqueta de color
+function Tag({ color, children }: { color: string; children: React.ReactNode }): React.JSX.Element {
   return (
-    <span className="rounded-lg border border-amber-500/70 bg-amber-950/40 px-3 py-1 text-xs font-bold text-amber-400">
-      {children}
-    </span>
+    <span className={cn('rounded-lg border px-3 py-1 text-xs font-bold', color)}>{children}</span>
   )
 }
 
-// consola (verde si está libre, roja si está apartada)
-function Disponibilidad({ texto, ocupada }: { texto: string; ocupada: boolean }): React.JSX.Element {
-  return (
-    <span
-      className={cn(
-        'rounded-lg border px-3 py-1 text-xs font-bold',
-        ocupada
-          ? 'border-red-500/70 bg-red-950/50 text-red-500'
-          : 'border-emerald-500/70 bg-emerald-950/60 text-emerald-500'
-      )}
-    >
-      {texto}
-    </span>
-  )
-}
-
-// Página principal 
-
+// ---------- Página principal ----------
 export function ApartadosPage(): React.JSX.Element {
-  // Pantalla actual, lista de apartados y fila seleccionada
   const [vista, setVista] = useState<Vista>('lista')
   const [apartados, setApartados] = useState<Apartado[]>(apartadosIniciales)
   const [seleccionado, setSeleccionado] = useState<string | null>(null)
+  const [nuevoCreado, setNuevoCreado] = useState<string | null>(null) // folio del último creado
 
-  // Campos del formulario
-  const [cliente, setCliente] = useState('')
-  const [contacto, setContacto] = useState('')
-  const [consola, setConsola] = useState('')
-  const [hora, setHora] = useState('')
-  const [menuConsolas, setMenuConsolas] = useState(false) // menú de consolas abierto/cerrado
-  const [error, setError] = useState('') // mensaje de error general
+  const [form, setForm] = useState(vacio)
+  const { cliente, contacto, consola, hora } = form
+  const [menuConsolas, setMenuConsolas] = useState(false)
+  const [error, setError] = useState('')
   const [intentado, setIntentado] = useState(false) // true después de pulsar "Guardar"
 
-  //  detalle apartado
+  const horaRef = useRef<HTMLInputElement>(null)
   const apartadoActivo = apartados.find((a) => a.id === seleccionado)
 
-  // Errores por campo (solo se muestran después de intentar guardar)
   const errorNombre = intentado && !nombreValido(cliente)
   const errorTelefono = intentado && !telefonoValido(contacto)
 
-  // alerta (si está ocupada)
-  const apartadoDeConsola = (numero: string): Apartado | undefined =>
-    apartados.find((a) => a.consola === numero && a.estado === 'Vigente')
+  // Apartado vigente de una consola (si está ocupada)
+  const apartadoDeConsola = (n: string): Apartado | undefined =>
+    apartados.find((a) => a.consola === n && a.estado === 'Vigente')
 
-  // Borra todos los campos del formulario
-  const limpiarFormulario = (): void => {
-    setCliente('')
-    setContacto('')
-    setConsola('')
-    setHora('')
-    setMenuConsolas(false)
+  // Cambia un campo del formulario y limpia el error
+  const poner = (campo: keyof typeof vacio, valor: string): void => {
+    setForm((prev) => ({ ...prev, [campo]: valor }))
     setError('')
-    setIntentado(false)
+  }
+
+  // onChange de un input, con filtro opcional
+  const campo =
+    (nombre: keyof typeof vacio, filtro: (v: string) => string = (v) => v) =>
+    (e: React.ChangeEvent<HTMLInputElement>): void =>
+      poner(nombre, filtro(e.target.value))
+
+  // Abre el selector de hora del navegador
+  const abrirSelectorHora = (): void => {
+    try {
+      horaRef.current?.showPicker()
+    } catch {
+      horaRef.current?.focus() // por si el navegador no soporta showPicker()
+    }
   }
 
   // Limpia el formulario y regresa a la lista
   const volverALista = (): void => {
-    limpiarFormulario()
+    setForm(vacio)
+    setMenuConsolas(false)
+    setError('')
+    setIntentado(false)
     setVista('lista')
   }
 
   // Valida los datos y guarda el nuevo apartado
   const guardarApartado = (): void => {
     setIntentado(true)
-
-    if (!nombreValido(cliente)) {
-      setError('Escribe el nombre completo del cliente (nombre y apellido).')
-      return
-    }
-    if (!telefonoValido(contacto)) {
-      setError('El teléfono debe tener 10 dígitos.')
-      return
-    }
-    if (!consola || !hora) {
-      setError('Selecciona la consola y la hora de la reserva.')
-      return
-    }
-    if (apartadoDeConsola(consola)) {
-      setError('Esa consola ya está apartada. Elige otra.')
-      return
-    }
+    const problema = (
+      [
+        [!nombreValido(cliente), 'Escribe el nombre completo del cliente (nombre y apellido).'],
+        [!telefonoValido(contacto), 'El teléfono debe tener 10 dígitos.'],
+        [!consola || !hora, 'Selecciona la consola y la hora de la reserva.'],
+        [!!apartadoDeConsola(consola), 'Esa consola ya está apartada. Elige otra.']
+      ] as [boolean, string][]
+    ).find(([falla]) => falla)
+    if (problema) return setError(problema[1])
 
     const nuevo: Apartado = {
       id: siguienteId(apartados),
@@ -228,17 +198,18 @@ export function ApartadosPage(): React.JSX.Element {
     }
     setApartados((prev) => [...prev, nuevo])
     setSeleccionado(nuevo.id)
+    setNuevoCreado(nuevo.id) // habilita el botón "Ver detalle"
     volverALista()
   }
 
-  // Cambia el estado del apartado 
+  // Cambia el estado del apartado seleccionado (Atendido o Liberado)
   const cambiarEstado = (estado: Estado): void => {
     if (!apartadoActivo || apartadoActivo.estado !== 'Vigente') return
     setApartados((prev) => prev.map((a) => (a.id === apartadoActivo.id ? { ...a, estado } : a)))
     setVista('lista')
   }
 
-  //Nuevo apartado
+  // ---------- Vista: Nuevo apartado ----------
   if (vista === 'nuevo') {
     return (
       <>
@@ -248,52 +219,31 @@ export function ApartadosPage(): React.JSX.Element {
           <Panel className="space-y-4 p-6">
             <h2 className="text-lg font-bold uppercase">Crear apartado</h2>
 
-            {/* Nombre: solo letras, nombre y apellido */}
-            <FieldCard label="Cliente">
-              <input
-                className={cn(inputBase, errorNombre && errorBorde)}
+            <FieldCard
+              label="Cliente (nombre completo)"
+              hint="Nombre y apellido, sin números."
+              error={errorNombre}
+            >
+              <Entrada
+                error={errorNombre}
                 placeholder="Nombre del cliente"
-                autoComplete="off"
                 value={cliente}
-                onChange={(e) => {
-                  setCliente(soloLetras(e.target.value))
-                  setError('')
-                }}
+                onChange={campo('cliente', soloLetras)}
               />
-              <p
-                className={cn(
-                  'mt-2 text-xs',
-                  errorNombre ? 'text-red-500' : 'text-muted-foreground'
-                )}
-              >
-              </p>
             </FieldCard>
 
-            {/* Teléfono: solo números, 10 dígitos */}
-            <FieldCard label="Contacto">
-              <input
-                className={cn(inputBase, errorTelefono && errorBorde)}
+            <FieldCard label="Contacto" hint={`${contacto.length}/10 dígitos`} error={errorTelefono}>
+              <Entrada
+                error={errorTelefono}
                 placeholder="Número de contacto"
                 inputMode="numeric"
                 maxLength={10}
-                autoComplete="off"
                 value={contacto}
-                onChange={(e) => {
-                  setContacto(soloDigitos(e.target.value))
-                  setError('')
-                }}
+                onChange={campo('contacto', soloDigitos)}
               />
-              <p
-                className={cn(
-                  'mt-2 text-xs',
-                  errorTelefono ? 'text-red-500' : 'text-muted-foreground'
-                )}
-              >
-                {contacto.length}/10 dígitos
-              </p>
             </FieldCard>
 
-            {/* Menú desplegable de consolas, agrupadas por Series */}
+            {/* Menú desplegable con las 13 consolas */}
             <FieldCard label="Consola disponible">
               <div className="relative">
                 <button
@@ -302,11 +252,11 @@ export function ApartadosPage(): React.JSX.Element {
                   className={cn(inputBase, !consola && 'text-muted-foreground')}
                 >
                   <span>{consola ? nombreConsola(consola) : 'Seleccionar consola física'}</span>
-                  <span className="flex size-6 items-center justify-center rounded-full border border-muted-foreground text-muted-foreground">
-                    <ChevronDown
-                      className={cn('size-4 transition-transform', menuConsolas && 'rotate-180')}
-                    />
-                  </span>
+                  <FontAwesomeIcon
+                    icon={faCircleChevronDown}
+                    style={{ color: 'rgb(255, 255, 255)' }}
+                    className={cn('transition-transform', menuConsolas && 'rotate-180')}
+                  />
                 </button>
 
                 {menuConsolas && (
@@ -318,46 +268,33 @@ export function ApartadosPage(): React.JSX.Element {
                       className="fixed inset-0 z-10 cursor-default"
                       onClick={() => setMenuConsolas(false)}
                     />
-                    <div className="absolute z-20 mt-2 max-h-80 w-full overflow-y-auto rounded-xl border border-border bg-card p-2 shadow-lg">
-                      {tiposOrden.map((tipo) => (
-                        <div key={tipo} className="mb-1 last:mb-0">
-                          <p className="px-3 pt-2 pb-1 text-xs font-bold tracking-wide text-amber-500 uppercase">
-                            Series {tipo}
-                          </p>
-                          <ul>
-                            {consolas
-                              .filter((c) => c.tipo === tipo)
-                              .map((c) => {
-                                const ocupada = apartadoDeConsola(c.numero)
-                                return (
-                                  <li key={c.numero}>
-                                    <button
-                                      type="button"
-                                      disabled={!!ocupada}
-                                      onClick={() => {
-                                        setConsola(c.numero)
-                                        setMenuConsolas(false)
-                                        setError('')
-                                      }}
-                                      className={cn(
-                                        'flex w-full items-center justify-between rounded-lg px-3 py-3 text-left text-sm',
-                                        ocupada ? deshabilitado : 'hover:bg-secondary',
-                                        consola === c.numero && 'bg-secondary ring-1 ring-primary'
-                                      )}
-                                    >
-                                      <span>{nombreConsola(c.numero)}</span>
-                                      <Disponibilidad
-                                        ocupada={!!ocupada}
-                                        texto={ocupada ? `Apartada · ${ocupada.hora}` : 'Disponible'}
-                                      />
-                                    </button>
-                                  </li>
-                                )
-                              })}
-                          </ul>
-                        </div>
-                      ))}
-                    </div>
+                    <ul className="absolute z-20 mt-2 max-h-80 w-full overflow-y-auto rounded-xl border border-border bg-card p-2 shadow-lg">
+                      {consolas.map((n) => {
+                        const ocupada = apartadoDeConsola(n)
+                        return (
+                          <li key={n}>
+                            <button
+                              type="button"
+                              disabled={!!ocupada}
+                              onClick={() => {
+                                poner('consola', n)
+                                setMenuConsolas(false)
+                              }}
+                              className={cn(
+                                'flex w-full items-center justify-between rounded-lg px-3 py-3 text-left text-sm',
+                                ocupada ? deshabilitado : 'hover:bg-secondary',
+                                consola === n && 'bg-secondary ring-1 ring-primary'
+                              )}
+                            >
+                              <span>{nombreConsola(n)}</span>
+                              <Tag color={ocupada ? colores.rojo : colores.verde}>
+                                {ocupada ? `Apartada · ${ocupada.hora}` : 'Disponible'}
+                              </Tag>
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
                   </>
                 )}
               </div>
@@ -368,15 +305,20 @@ export function ApartadosPage(): React.JSX.Element {
               <div className={cn(inputBase, 'gap-3')}>
                 <span className="text-muted-foreground">Hoy ·</span>
                 <input
+                  ref={horaRef}
                   type="time"
-                  className="h-full flex-1 bg-transparent text-sm text-foreground outline-none [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:opacity-0"
+                  className="h-full flex-1 bg-transparent text-sm text-foreground outline-none [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden"
                   value={hora}
-                  onChange={(e) => {
-                    setHora(e.target.value)
-                    setError('')
-                  }}
+                  onChange={campo('hora')}
                 />
-                <img src={calendarIcon} alt="Calendario" className="size-5 shrink-0 object-contain" />
+                <button
+                  type="button"
+                  aria-label="Elegir hora"
+                  onClick={abrirSelectorHora}
+                  className="flex items-center justify-center"
+                >
+                  <FontAwesomeIcon icon={faCalendar} style={{ color: 'rgb(255, 255, 255)' }} />
+                </button>
               </div>
             </FieldCard>
 
@@ -389,7 +331,7 @@ export function ApartadosPage(): React.JSX.Element {
             {condiciones.map(([label, value]) => (
               <div key={label} className="flex items-center justify-between px-2">
                 <span className="text-sm text-muted-foreground">{label}</span>
-                <Badge>{value}</Badge>
+                <Tag color={colores.ambar}>{value}</Tag>
               </div>
             ))}
           </Panel>
@@ -407,10 +349,10 @@ export function ApartadosPage(): React.JSX.Element {
     )
   }
 
-  // Resumen / Detalle de apartado
+  // ---------- Vista: Resumen / Detalle ----------
   if (vista === 'detalle' && apartadoActivo) {
-    const puedeActuar = apartadoActivo.estado === 'Vigente' // solo se actúa sobre apartados vigentes
-    const filas: [string, string][] = [
+    const puedeActuar = apartadoActivo.estado === 'Vigente' // solo se actúa sobre vigentes
+    const filas = [
       ['Cliente', apartadoActivo.cliente],
       ['Teléfono', formatoTelefono(apartadoActivo.contacto)],
       ['Consola', nombreConsola(apartadoActivo.consola)],
@@ -427,7 +369,6 @@ export function ApartadosPage(): React.JSX.Element {
         />
 
         <div className="grid gap-6 xl:grid-cols-[1.8fr_1fr]">
-          {/* Datos del apartado */}
           <Panel className="p-5">
             <h2 className="mb-3 text-xl font-bold">Apartado registrado</h2>
             <div className="space-y-2">
@@ -482,20 +423,19 @@ export function ApartadosPage(): React.JSX.Element {
     )
   }
 
-  //Vista de Lista 
+  // ---------- Vista: Lista ----------
   return (
     <>
       <PageHeader title="Apartados" subtitle="Reservas normales del día" />
       <p className="mb-5 text-lg font-semibold">Hoy · {apartados.length} apartados</p>
 
-      {/* Tarjetas de resumen */}
       <div className="mb-8 grid grid-cols-3 gap-5">
         <StatCard label="HOY" value={String(apartados.length)} note="Mismo día" tone="amber" />
         <StatCard label="TOLERANCIA" value="10 min" note="Parámetro configurable" tone="orange" />
         <StatCard label="ANTICIPO" value="$0" note="Sin cambios" tone="green" />
       </div>
 
-      {/* Tabla de apartados: al hacer clic en una fila se selecciona */}
+      {/* Tabla: al hacer clic en una fila se selecciona */}
       <h2 className="mb-5 text-xl font-bold">Registro de apartados</h2>
       <Panel className="overflow-x-auto p-4">
         <table className="w-full min-w-[600px] table-fixed border-separate border-spacing-2 text-sm">
@@ -510,27 +450,15 @@ export function ApartadosPage(): React.JSX.Element {
             {apartados.map((item) => {
               const anillo = seleccionado === item.id && 'ring-2 ring-primary' // resalta la fila elegida
               return (
-                <tr
-                  key={item.id}
-                  onClick={() => setSeleccionado(item.id)}
-                  className="cursor-pointer"
-                >
-                  <td
-                    className={cn(
-                      'rounded-xl bg-secondary px-3 py-4 text-left text-muted-foreground',
-                      anillo
-                    )}
-                  >
+                <tr key={item.id} onClick={() => setSeleccionado(item.id)} className="cursor-pointer">
+                  <td className={cn(celda, 'bg-secondary text-left text-muted-foreground', anillo)}>
                     {item.id}
                   </td>
-                  <td className={cn('rounded-xl bg-secondary px-3 py-4 text-center', anillo)}>
+                  <td className={cn(celda, 'bg-secondary text-center', anillo)}>
                     Consola {item.consola} - {item.hora} - {item.cliente}
                   </td>
                   <td
-                    className={cn(
-                      'rounded-xl border px-3 py-4 text-center font-semibold',
-                      estadoStyles[item.estado]
-                    )}
+                    className={cn(celda, 'border text-center font-semibold', estadoStyles[item.estado])}
                   >
                     {item.estado}
                   </td>
@@ -541,18 +469,23 @@ export function ApartadosPage(): React.JSX.Element {
         </table>
       </Panel>
 
-      {/* "Ver detalle" solo funciona si hay una fila seleccionada */}
+      {/* "Ver detalle" solo aparece tras crear un apartado */}
       <div className="mt-8 flex gap-8">
-        <DemoButton
-          secondary
-          className={cn('w-40', !apartadoActivo && deshabilitado)}
-          onClick={() => apartadoActivo && setVista('detalle')}
-        >
-          Ver detalle
-        </DemoButton>
         <DemoButton className="w-48" onClick={() => setVista('nuevo')}>
           Nuevo apartado
         </DemoButton>
+        {nuevoCreado && (
+          <DemoButton
+            secondary
+            className="w-40"
+            onClick={() => {
+              setSeleccionado(nuevoCreado) // muestra el detalle del apartado recién creado
+              setVista('detalle')
+            }}
+          >
+            Ver detalle
+          </DemoButton>
+        )}
       </div>
     </>
   )
