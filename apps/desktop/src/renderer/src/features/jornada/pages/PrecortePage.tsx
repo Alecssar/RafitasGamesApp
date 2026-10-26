@@ -225,6 +225,7 @@ export function PrecortePage({ onVolver }: { onVolver: () => void }): React.JSX.
         </DemoButton>
         <DemoButton className="xl:w-72">Generar precorte</DemoButton>
       </div>
+        
     </>
   )
 }

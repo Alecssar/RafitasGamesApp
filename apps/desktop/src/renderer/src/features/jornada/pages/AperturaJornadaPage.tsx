@@ -21,7 +21,6 @@ export function AperturaJornadaPage({ onVolver }: { onVolver: () => void }): Rea
         title="Apertura de jornada / Conteo inicial"
         subtitle="Registrar fondo inicial para habilitar la operación"
       />
-
       <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
         {/* Panel izquierdo */}
         <Panel className="space-y-5 p-5">
@@ -105,6 +104,9 @@ export function AperturaJornadaPage({ onVolver }: { onVolver: () => void }): Rea
             </DemoButton>
           </div>
         </Panel>
+      </div>
+      <div className= "mt-6">
+        <DemoButton secondary className="w-fit" onClick={onVolver}>Volver a caja</DemoButton>
       </div>
     </>
   )
