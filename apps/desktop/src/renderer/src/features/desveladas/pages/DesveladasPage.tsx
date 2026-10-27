@@ -137,26 +137,25 @@ export function DesveladasPage(): React.JSX.Element {
 
         {lista.map((d) => {
           const activa = d.id === seleccionId
+          const celda = cn
+          ('flex h-12 items-center rounded-xl border-2 bg-secondary', activa? 'border-primary':'border-transparent')
           return (
             <button
               key={d.id}
               type="button"
               aria-pressed={activa}
               onClick={() => setSeleccionId(activa ? null : d.id)}
-              className={cn(
-                'grid w-full grid-cols-[1fr_1.4fr_1fr] gap-2 rounded-xl border p-1 text-sm transition-colors',
-                activa ? 'border-primary' : 'border-transparent hover:border-border'
-              )}
+              className= "grid w-full grid-cols-[1fr_1.4fr_1fr] gap-2 text-sm"
             >
-              <span className="flex h-12 items-center rounded-lg bg-secondary px-4 text-left text-muted-foreground">
+              <span className={cn(celda, 'px-4 text-left text-muted-foreground')}>
                 {d.id}
               </span>
-              <span className="flex h-12 items-center justify-center rounded-lg bg-secondary px-3 text-center">
+              <span className={cn(celda, 'justify-center px-3 text-center')}>
                 {d.detalle}
               </span>
               <span
                 className={cn(
-                  'flex h-12 items-center justify-center rounded-lg border font-semibold',
+                  'flex h-12 items-center justify-center rounded-xl border font-semibold',
                   d.pendiente
                     ? 'border-amber-500/70 bg-amber-500/15 text-amber-500'
                     : 'border-emerald-500/70 bg-emerald-500/15 text-emerald-500'
