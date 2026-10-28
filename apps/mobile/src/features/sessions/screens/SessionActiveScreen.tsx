@@ -136,48 +136,117 @@ if (claveSesionJuego) {
           </>
         ) : (
           <Text style={styles.empty}>
-            {errorMonitoreo ?? 'Consultando sesión en el servidor...'}
+            {errorMonitoreo ?? 'Consultando sesión...'}
           </Text>
         )}
       </View>
       {datos && !errorMonitoreo && (
-        <Card style={styles.info}>
-          <InfoField label="Consola" value={pad2(consoleId)} />
-          <InfoField label="Modalidad" value={datos.modalidad} />
-          <InfoField label="Estado" value={datos.estadoSesion} />
-          <InfoField label="Pago" value="No verificado" />
-        </Card>
-      )}
+    <Card style={styles.info}>
+    <InfoField
+    label="Consola"
+    value={`Clave ${datos.claveConsola}`}
+    />
+    <InfoField
+    label="Controles"
+    value="Dato no disponible"
+    />
+    <InfoField
+    label="Pago"
+    value="No verificado"
+    />
+    <InfoField
+    label="Modalidad"
+    value={datos.modalidad}
+  />
+</Card>
+)}
 <Card style={styles.actions}>
-  {datos &&
-  !errorMonitoreo &&
-  ['Activa', 'Pausada'].includes(datos.estadoSesion) ? (
-    <Pressable
-      accessibilityRole="button"
-      disabled={accionEnCurso}
-      onPress={() => void alternarPausa()}
-      style={({ pressed }) => [
-        styles.action,
-        (pressed || accionEnCurso) && { opacity: 0.6 },
-      ]}
-    >
-      <Text style={styles.actionText}>
-        {accionEnCurso
-          ? 'Procesando...'
-          : datos.estadoSesion === 'Pausada'
-            ? 'Reanudar'
-            : 'Pausar'}
-      </Text>
-    </Pressable>
-  ) : (
-    <Text style={styles.empty}>
-      Acciones no disponibles.
-    </Text>
-  )}
+  <ActionButton
+    label={
+      accionEnCurso
+        ? 'Procesando...'
+        : datos?.estadoSesion === 'Pausada'
+          ? 'Reanudar'
+          : 'Pausar / Reanudar'
+    }
+    onPress={() => void alternarPausa()}
+    disabled={
+      !datos ||
+      !!errorMonitoreo ||
+      accionEnCurso ||
+      !['Activa', 'Pausada'].includes(datos.estadoSesion)
+    }
+  />
+  <View style={styles.actionRow}>
+    <ActionButton
+      grow
+      label="Agregar controles"
+      onPress={() => {}}
+      disabled
+    />
+    <ActionButton
+      grow
+      label="Solicitar cancelación"
+      onPress={() => {}}
+      disabled
+    />
+  </View>
+  <View style={styles.actionRow}>
+    <ActionButton
+      grow
+      label="Cambiar consola"
+      onPress={() => {}}
+      disabled
+    />
+    <ActionButton
+      grow
+      primary
+      label="Finalizar"
+      onPress={() => {}}
+      disabled
+    />
+  </View>
 </Card>
     </ScreenContainer>
   );
 }
+}
+function ActionButton({
+  label,
+  onPress,
+  primary,
+  grow,
+  disabled = false,
+}: {
+  label: string;
+  onPress: () => void;
+  primary?: boolean;
+  grow?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => [
+        styles.action,
+        grow && styles.grow,
+        primary && styles.actionPrimary,
+        pressed && !disabled && { opacity: 0.8 },
+      ]}
+    >
+      <Text
+        style={styles.actionText}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
 }
 const styles = StyleSheet.create({
   timerCard: {
