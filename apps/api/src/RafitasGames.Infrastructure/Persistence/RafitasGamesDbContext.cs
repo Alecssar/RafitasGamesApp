@@ -1,3 +1,4 @@
+//RafitasGamesDbContext.cs
 using Microsoft.EntityFrameworkCore;
 using RafitasGames.Domain.Entities;
 

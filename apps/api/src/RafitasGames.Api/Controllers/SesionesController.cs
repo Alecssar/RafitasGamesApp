@@ -1,4 +1,5 @@
-﻿
+﻿//SesionesController.cs
+
 using Microsoft.AspNetCore.Mvc;
 using RafitasGames.Application.Features.Sesiones.Dtos;
 using RafitasGames.Application.Features.Sesiones.Exceptions;
