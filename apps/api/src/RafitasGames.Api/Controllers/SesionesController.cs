@@ -1,11 +1,8 @@
-﻿
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using RafitasGames.Application.Features.Sesiones.Dtos;
 using RafitasGames.Application.Features.Sesiones.Exceptions;
 using RafitasGames.Application.Features.Sesiones.Interfaces;
-
 namespace RafitasGames.Api.Controllers;
-
 [ApiController]
 [Route("api/sesiones")]
 public sealed class SesionesController : ControllerBase
@@ -15,21 +12,25 @@ public sealed class SesionesController : ControllerBase
     private readonly IRegistroSesionService _registroService;
     private readonly IConsultaSesionService _consultaSesionService;
     private readonly IPausaReanudacionSesionService _pausaReanudacionSesionService;
+    private readonly IFinalizacionSesionService _finalizacionSesionService;
+    private readonly IMonitoreoSesionService _monitoreoSesionService;
     public SesionesController(
         ICotizacionSesionService cotizacionService,
         IConsultaOpcionesSesionService opcionesService,
         IRegistroSesionService registroService,
         IConsultaSesionService consultasSesionService,
-        IPausaReanudacionSesionService pausaReanudacionSesionService)
-
+        IPausaReanudacionSesionService pausaReanudacionSesionService,
+        IFinalizacionSesionService finalizacionSesionService,
+        IMonitoreoSesionService monitoreoSesionService)
     {
         _cotizacionService = cotizacionService;
         _opcionesService = opcionesService;
         _registroService = registroService;
         _consultaSesionService = consultasSesionService;
         _pausaReanudacionSesionService = pausaReanudacionSesionService;
+        _finalizacionSesionService = finalizacionSesionService;
+        _monitoreoSesionService = monitoreoSesionService;
     }
-
     [HttpPost("cotizacion")]
     [ProducesResponseType(
         typeof(CotizarSesionRespuestaDto),
@@ -73,7 +74,6 @@ public sealed class SesionesController : ControllerBase
                 statusCode: StatusCodes.Status409Conflict);
         }
     }
-
     [HttpGet("opciones/{claveConsola:int}")]
     [ProducesResponseType(
         typeof(IReadOnlyList<OpcionSesionDto>),
@@ -112,7 +112,6 @@ public sealed class SesionesController : ControllerBase
                 statusCode: StatusCodes.Status409Conflict);
         }
     }
-
     [HttpPost]
     [ProducesResponseType(
         typeof(RegistrarSesionRespuestaDto),
@@ -151,7 +150,6 @@ public sealed class SesionesController : ControllerBase
                 statusCode: StatusCodes.Status409Conflict);
         }
     }
-
     [HttpGet("{claveSesionJuego:int}")]
     [ProducesResponseType(
         typeof(ConsultarSesionRespuestaDto),
@@ -185,7 +183,6 @@ public sealed class SesionesController : ControllerBase
                 statusCode: StatusCodes.Status404NotFound);
         }
     }
-
     [HttpPost("{claveSesionJuego:int}/pausar")]
     [ProducesResponseType(typeof(ConsultarSesionRespuestaDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -221,7 +218,6 @@ public sealed class SesionesController : ControllerBase
                 statusCode: StatusCodes.Status409Conflict);
         }
     }
-
     [HttpPost("{claveSesionJuego:int}/reanudar")]
     [ProducesResponseType(typeof(ConsultarSesionRespuestaDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -257,6 +253,118 @@ public sealed class SesionesController : ControllerBase
                 statusCode: StatusCodes.Status409Conflict);
         }
     }
+    [HttpPost("{claveSesionJuego:int}/finalizar")]
+    [ProducesResponseType(
+        typeof(ConsultarSesionRespuestaDto),
+        StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ConsultarSesionRespuestaDto>> FinalizarSesion(
+        int claveSesionJuego,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var resultado = await _finalizacionSesionService
+                .FinalizarAsync(claveSesionJuego, cancellationToken);
+            return Ok(resultado);
+        }
+        catch (ArgumentException ex)
+        {
+            return Problem(
+                detail: ex.Message,
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return Problem(
+                detail: ex.Message,
+                statusCode: StatusCodes.Status404NotFound);
+        }
+        catch (CotizacionConflictoException ex)
+        {
+            return Problem(
+                detail: ex.Message,
+                statusCode: StatusCodes.Status409Conflict);
+        }
+    }
+    [HttpGet("{claveSesionJuego:int}/monitoreo")]
+    [ProducesResponseType(
+        typeof(MonitoreoSesionRespuestaDto),
+        StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<MonitoreoSesionRespuestaDto>>
+        ObtenerMonitoreo(
+            int claveSesionJuego,
+            CancellationToken cancellationToken)
+    {
+        try
+        {
+            var resultado = await _monitoreoSesionService
+                .ObtenerAsync(claveSesionJuego, cancellationToken);
 
+            return Ok(resultado);
+        }
+        catch (ArgumentException ex)
+        {
+            return Problem(
+                detail: ex.Message,
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return Problem(
+                detail: ex.Message,
+                statusCode: StatusCodes.Status404NotFound);
+        }
+        catch (CotizacionConflictoException ex)
+        {
+            return Problem(
+                detail: ex.Message,
+                statusCode: StatusCodes.Status409Conflict);
+        }
+    }
+    [HttpGet("activa/consola/{claveConsola:int}")]
+    [ProducesResponseType(
+        typeof(ConsultarSesionRespuestaDto),
+        StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ConsultarSesionRespuestaDto>>
+        ObtenerSesionActivaPorConsola(
+            int claveConsola,
+            CancellationToken cancellationToken)
+    {
+        try
+        {
+            var resultado = await _consultaSesionService
+                .ObtenerActivaPorConsolaAsync(
+                    claveConsola,
+                    cancellationToken);
 
+            return Ok(resultado);
+        }
+        catch (ArgumentException ex)
+        {
+            return Problem(
+                detail: ex.Message,
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return Problem(
+                detail: ex.Message,
+                statusCode: StatusCodes.Status404NotFound);
+        }
+        catch (CotizacionConflictoException ex)
+        {
+            return Problem(
+                detail: ex.Message,
+                statusCode: StatusCodes.Status409Conflict);
+        }
+    }
 }

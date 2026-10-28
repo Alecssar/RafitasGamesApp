@@ -22,7 +22,10 @@ SessionSummary: {
 };
 
 
-  SessionActive: { consoleId: number };
+  SessionActive: {
+  consoleId: number;
+  claveSesionJuego?: number;
+};
   /** Pago de una desvelada existente (overnightId) o de una nueva aún no guardada (draft). */
   RegisterPayment: { overnightId?: string; draft?: Omit<Overnight, 'id' | 'folio'> };
   Transfers: undefined;

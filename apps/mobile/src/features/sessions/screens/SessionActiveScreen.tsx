@@ -1,112 +1,184 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-
+import React, { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View} from 'react-native';
 import { Card } from '../../../components/Card';
 import { InfoField } from '../../../components/Fields';
 import { ScreenContainer } from '../../../components/ScreenContainer';
 import { StatusBadge } from '../../../components/StatusBadge';
-import { CONTROLS_MAX, EXTRA_CONTROL_PRICE } from '../../../constants/business';
 import { colors, fonts } from '../../../constants/theme';
-import { useNavigation, useRouteParams } from '../../../navigation/NavigationContext';
-import { sessionElapsed, useDemoStore, useTick } from '../../../store/DemoStore';
-import { confirmAction, demoAction, notify } from '../../../utils/alerts';
+import { useRouteParams } from '../../../navigation/NavigationContext';
 import { clock, pad2 } from '../../../utils/format';
-
+import { notify } from '../../../utils/alerts';
+import { obtenerMonitoreoSesion, pausarSesion, reanudarSesion, type MonitoreoSesionRespuestaDto,} from '../services/sesionesApi';
 export function SessionActiveScreen() {
-  const { consoleId } = useRouteParams('SessionActive');
-  const { goBack } = useNavigation();
-  const { consoles, sessions, togglePause, addControl, finishSession } = useDemoStore();
-  const item = consoles.find((c) => c.id === consoleId)!;
-  const session = sessions.find((s) => s.consoleId === consoleId);
-  const paused = !!session && session.runningSince === null;
-  const now = useTick(!!session && !paused);
-
-  if (!session) {
-    return (
-      <ScreenContainer title="Detalle de sesión activa">
-        <Card>
-          <Text style={styles.empty}>Esta consola no tiene una sesión activa.</Text>
-        </Card>
-      </ScreenContainer>
-    );
+const { consoleId, claveSesionJuego } = useRouteParams('SessionActive');
+const [monitoreoApi, setMonitoreoApi] =
+  useState<MonitoreoSesionRespuestaDto | null>(null);
+const [errorMonitoreo, setErrorMonitoreo] =
+  useState<string | null>(null);
+const [accionEnCurso, setAccionEnCurso] = useState(false);
+useEffect(() => {
+  if (!claveSesionJuego) {
+    setMonitoreoApi(null);
+    setErrorMonitoreo(null);
+    return;
   }
-
-  const elapsed = sessionElapsed(session, now);
-  const isOpen = session.contractedSec === null;
-  const display = isOpen ? elapsed : Math.max(0, (session.contractedSec ?? 0) - elapsed);
-  const finished = !isOpen && display <= 0;
-  const caption = isOpen
-    ? 'TIEMPO TRANSCURRIDO · TIEMPO ABIERTO'
-    : finished
-      ? 'TIEMPO TERMINADO'
-      : `TIEMPO RESTANTE · ${session.mode.toUpperCase()}`;
-
-  const onAddControl = () => {
-    if (addControl(consoleId)) {
-      notify('Control agregado', `Control extra: ${'$'}${EXTRA_CONTROL_PRICE} por sesión. Total: ${session.controls + 1} controles.`);
-    } else {
-      notify('Máximo alcanzado', `Una sesión permite máximo ${CONTROLS_MAX} controles.`);
+  const controller = new AbortController();
+  let consultando = false;
+  setMonitoreoApi(null);
+  setErrorMonitoreo(null);
+  const actualizarMonitoreo = async () => {
+    if (consultando || controller.signal.aborted) return;
+    consultando = true;
+    try {
+      const resultado = await obtenerMonitoreoSesion(
+        claveSesionJuego,
+        controller.signal
+      );
+      if (!controller.signal.aborted) {
+        setMonitoreoApi(resultado);
+        setErrorMonitoreo(null);
+      }
+    } catch (error: unknown) {
+      if (!controller.signal.aborted) {
+        setErrorMonitoreo(
+          error instanceof Error
+            ? error.message
+            : 'No fue posible consultar la sesión.'
+        );
+      }
+    } finally {
+      consultando = false;
     }
   };
-
-  const onFinish = () =>
-    confirmAction('Finalizar sesión', `La ${'Consola ' + pad2(consoleId)} quedará disponible.`, 'Finalizar', () => {
-      finishSession(consoleId);
-      goBack();
-    });
-
+  void actualizarMonitoreo();
+  const intervalo = setInterval(() => {
+    void actualizarMonitoreo();
+  }, 5000);
+  return () => {
+    clearInterval(intervalo);
+    controller.abort();
+  };
+}, [claveSesionJuego]);
+const alternarPausa = async () => {
+  const datos = monitoreoApi;
+  if (
+    !claveSesionJuego ||
+    !datos ||
+    datos.claveSesionJuego !== claveSesionJuego ||
+    accionEnCurso ||
+    !['Activa', 'Pausada'].includes(datos.estadoSesion)
+  ) {
+    return;
+  }
+  setAccionEnCurso(true);
+  try {
+    if (datos.estadoSesion === 'Activa') {
+      await pausarSesion(claveSesionJuego);
+    } else {
+      await reanudarSesion(claveSesionJuego);
+    }
+    const actualizado = await obtenerMonitoreoSesion(
+      claveSesionJuego
+    );
+    setMonitoreoApi(actualizado);
+    setErrorMonitoreo(null);
+  } catch (error: unknown) {
+    notify(
+      'No se pudo cambiar el estado',
+      error instanceof Error
+        ? error.message
+        : 'Ocurrió un error al procesar la sesión.'
+    );
+  } finally {
+    setAccionEnCurso(false);
+  }
+};
+if (!claveSesionJuego) {
   return (
     <ScreenContainer title="Detalle de sesión activa">
-      <View style={[styles.timerCard, paused && styles.timerPaused]}>
-        <StatusBadge
-          label={paused ? 'Pausada' : 'Ocupada'}
-          tone={paused ? 'yellow' : 'red'}
-          variant="outline"
-          style={styles.timerBadge}
-        />
-        <Text style={styles.timer} accessibilityLabel={`Tiempo ${clock(display)}`}>
-          {clock(display)}
+      <Card>
+        <Text style={styles.empty}>
+          No existe una sesión real identificada para monitorear.
         </Text>
-        <Text style={styles.caption}>{paused ? 'PAUSADA · EL TIEMPO NO SE CONSUME' : caption}</Text>
-      </View>
-
-      <Card style={styles.info}>
-        <InfoField label="Consola" value={`${pad2(item.id)} · ${item.type}`} />
-        <InfoField label="Controles" value={`${session.controls} · agregar mediante acción`} />
-        <InfoField label="Pago" value="Registrado" />
-        <InfoField label="Modalidad" value={`${session.label} · no editable`} />
-      </Card>
-
-      <Card style={styles.actions}>
-        <ActionButton label={paused ? 'Reanudar' : 'Pausar / Reanudar'} onPress={() => togglePause(consoleId)} />
-        <View style={styles.actionRow}>
-          <ActionButton grow label="Agregar controles" onPress={onAddControl} />
-          <ActionButton grow label="Solicitar cancelación" onPress={() => demoAction('Solicitud de cancelación')} />
-        </View>
-        <View style={styles.actionRow}>
-          <ActionButton grow label="Cambiar consola" onPress={() => demoAction('Cambio de consola')} />
-          <ActionButton grow label="Finalizar" primary onPress={onFinish} />
-        </View>
       </Card>
     </ScreenContainer>
   );
 }
-
-function ActionButton({ label, onPress, primary, grow }: { label: string; onPress: () => void; primary?: boolean; grow?: boolean }) {
+if (claveSesionJuego) {
+  const datos = monitoreoApi?.claveSesionJuego === claveSesionJuego
+    ? monitoreoApi
+    : null;
+  const pausadaApi = datos?.estadoSesion === 'Pausada';
+  const segundos = datos
+    ? datos.tiempoRestanteSegundos ?? datos.tiempoEfectivoSegundos
+    : 0;
   return (
+    <ScreenContainer title="Detalle de sesión activa">
+      <View style={[styles.timerCard, pausadaApi && styles.timerPaused]}>
+        {datos && !errorMonitoreo ? (
+          <>
+            <StatusBadge
+              label={datos.estadoSesion}
+              tone={pausadaApi ? 'yellow' : 'red'}
+              variant="outline"
+              style={styles.timerBadge}
+            />
+            <Text style={styles.timer}>
+              {clock(segundos)}
+            </Text>
+            <Text style={styles.caption}>
+              {pausadaApi
+                ? 'PAUSADA · EL TIEMPO NO SE CONSUME'
+                : datos.tiempoRestanteSegundos === null
+                  ? 'TIEMPO TRANSCURRIDO · ABIERTO'
+                  : 'TIEMPO RESTANTE'}
+            </Text>
+          </>
+        ) : (
+          <Text style={styles.empty}>
+            {errorMonitoreo ?? 'Consultando sesión en el servidor...'}
+          </Text>
+        )}
+      </View>
+      {datos && !errorMonitoreo && (
+        <Card style={styles.info}>
+          <InfoField label="Consola" value={pad2(consoleId)} />
+          <InfoField label="Modalidad" value={datos.modalidad} />
+          <InfoField label="Estado" value={datos.estadoSesion} />
+          <InfoField label="Pago" value="No verificado" />
+        </Card>
+      )}
+<Card style={styles.actions}>
+  {datos &&
+  !errorMonitoreo &&
+  ['Activa', 'Pausada'].includes(datos.estadoSesion) ? (
     <Pressable
-      onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [styles.action, grow && styles.grow, primary && styles.actionPrimary, pressed && { opacity: 0.8 }]}
+      disabled={accionEnCurso}
+      onPress={() => void alternarPausa()}
+      style={({ pressed }) => [
+        styles.action,
+        (pressed || accionEnCurso) && { opacity: 0.6 },
+      ]}
     >
-      <Text style={styles.actionText} numberOfLines={1} adjustsFontSizeToFit>
-        {label}
+      <Text style={styles.actionText}>
+        {accionEnCurso
+          ? 'Procesando...'
+          : datos.estadoSesion === 'Pausada'
+            ? 'Reanudar'
+            : 'Pausar'}
       </Text>
     </Pressable>
+  ) : (
+    <Text style={styles.empty}>
+      Acciones no disponibles.
+    </Text>
+  )}
+</Card>
+    </ScreenContainer>
   );
 }
-
+}
 const styles = StyleSheet.create({
   timerCard: {
     minHeight: 162,
