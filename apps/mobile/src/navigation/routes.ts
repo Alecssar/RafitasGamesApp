@@ -2,14 +2,26 @@
 // mantener el proyecto ligero; cada ruta indica qué pestaña queda resaltada.
 
 import type { Overnight, SessionMode } from '../types/index';
-
+import type { CotizarSesionRespuestaDto } from '../features/sessions/services/sesionesApi';
 export type TabKey = 'inicio' | 'consolas' | 'caja' | 'mas';
 
 export type RouteParams = {
   Dashboard: undefined;
   Consoles: undefined;
   SessionConfig: { consoleId: number };
-  SessionSummary: { consoleId: number; mode: SessionMode; optionIndex: number; controls: number };
+
+
+SessionSummary: {
+  consoleId: number;
+  mode: SessionMode;
+  optionIndex: number;
+  controls: number;
+  cotizacion?: CotizarSesionRespuestaDto;
+  numeroConsola?: number;
+  tipoConsola?: 'Series S' | 'Series X';
+};
+
+
   SessionActive: { consoleId: number };
   /** Pago de una desvelada existente (overnightId) o de una nueva aún no guardada (draft). */
   RegisterPayment: { overnightId?: string; draft?: Omit<Overnight, 'id' | 'folio'> };
