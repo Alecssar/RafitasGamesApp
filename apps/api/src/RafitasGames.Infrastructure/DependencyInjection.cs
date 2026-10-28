@@ -25,7 +25,8 @@ public static class DependencyInjection
         services.AddScoped<ICotizacionSesionService, CotizacionSesionService>();
         services.AddScoped<IConsultaOpcionesSesionService, ConsultaOpcionesSesionService>();
         services.AddScoped<IRegistroSesionService, RegistroSesionService>();
-
+        services.AddScoped<IConsultaSesionService, ConsultaSesionService>();
+        services.AddScoped<IPausaReanudacionSesionService, PausaReanudacionSesionService>();
         return services;
     }
 }
