@@ -7,6 +7,8 @@ using RafitasGames.Application.Features.Consolas.Interfaces;
 using RafitasGames.Infrastructure.Services.Consolas;
 using RafitasGames.Application.Features.Sesiones.Interfaces;
 using RafitasGames.Infrastructure.Services.Sesiones;
+using RafitasGames.Application.Features.Desveladas.Interfaces;
+using RafitasGames.Infrastructure.Services.Desveladas;
 namespace RafitasGames.Infrastructure;
 
 public static class DependencyInjection
@@ -26,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<ICotizacionSesionService, CotizacionSesionService>();
         services.AddScoped<IConsultaOpcionesSesionService, ConsultaOpcionesSesionService>();
         services.AddScoped<IRegistroSesionService, RegistroSesionService>();
+        services.AddScoped<IDesveladaConsultaService, DesveladaConsultaService>();
 
         return services;
     }
