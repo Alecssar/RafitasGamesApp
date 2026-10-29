@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿//DependencyInjection
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using RafitasGames.Infrastructure.Persistence;
@@ -6,6 +7,8 @@ using RafitasGames.Application.Features.Consolas.Interfaces;
 using RafitasGames.Infrastructure.Services.Consolas;
 using RafitasGames.Application.Features.Sesiones.Interfaces;
 using RafitasGames.Infrastructure.Services.Sesiones;
+using RafitasGames.Application.Features.Desveladas.Interfaces;
+using RafitasGames.Infrastructure.Services.Desveladas;
 namespace RafitasGames.Infrastructure;
 
 public static class DependencyInjection
@@ -25,6 +28,8 @@ public static class DependencyInjection
         services.AddScoped<ICotizacionSesionService, CotizacionSesionService>();
         services.AddScoped<IConsultaOpcionesSesionService, ConsultaOpcionesSesionService>();
         services.AddScoped<IRegistroSesionService, RegistroSesionService>();
+        services.AddScoped<IDesveladaConsultaService, DesveladaConsultaService>();
+
         services.AddScoped<IConsultaSesionService, ConsultaSesionService>();
         services.AddScoped<IPausaReanudacionSesionService, PausaReanudacionSesionService>();
         services.AddScoped<IFinalizacionSesionService, FinalizacionSesionService>();

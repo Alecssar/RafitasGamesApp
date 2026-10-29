@@ -1,3 +1,4 @@
+//Pago.cs
 using System;
 
 namespace RafitasGames.Domain.Entities;

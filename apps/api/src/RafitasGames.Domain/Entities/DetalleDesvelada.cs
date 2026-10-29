@@ -1,3 +1,5 @@
+//DetalleDesvelada.cs
+
 namespace RafitasGames.Domain.Entities;
 
 public class DetalleDesvelada

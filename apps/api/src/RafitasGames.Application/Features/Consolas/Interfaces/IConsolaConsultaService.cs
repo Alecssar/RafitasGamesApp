@@ -16,3 +16,6 @@ public interface IConsolaConsultaService
     Task<ConsolasResumenDto> ObtenerResumenAsync(
      CancellationToken cancellationToken = default);
 }
+
+
+//IConsolaConsultaService

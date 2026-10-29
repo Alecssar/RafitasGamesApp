@@ -1,4 +1,4 @@
-﻿
+﻿//ConsolasConsultaService
 using Microsoft.EntityFrameworkCore;
 using RafitasGames.Application.Features.Consolas.Dtos;
 using RafitasGames.Application.Features.Consolas.Interfaces;

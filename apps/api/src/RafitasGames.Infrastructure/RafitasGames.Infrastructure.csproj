@@ -24,4 +24,8 @@
     <ProjectReference Include="..\RafitasGames.Domain\RafitasGames.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="NewFolder\" />
+  </ItemGroup>
+
 </Project>
