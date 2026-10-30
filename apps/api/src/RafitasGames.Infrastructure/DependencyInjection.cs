@@ -9,6 +9,8 @@ using RafitasGames.Application.Features.Sesiones.Interfaces;
 using RafitasGames.Infrastructure.Services.Sesiones;
 using RafitasGames.Application.Features.Desveladas.Interfaces;
 using RafitasGames.Infrastructure.Services.Desveladas;
+using RafitasGames.Application.Features.Jornadas.Interfaces;
+using RafitasGames.Infrastructure.Services.Jornadas;
 namespace RafitasGames.Infrastructure;
 
 public static class DependencyInjection
@@ -34,6 +36,7 @@ public static class DependencyInjection
         services.AddScoped<IPausaReanudacionSesionService, PausaReanudacionSesionService>();
         services.AddScoped<IFinalizacionSesionService, FinalizacionSesionService>();
         services.AddScoped<IMonitoreoSesionService, MonitoreoSesionService>();
+        services.AddScoped<IJornadaService, JornadaService>();
         return services;
     }
 }
