@@ -8,8 +8,8 @@ namespace RafitasGames.Infrastructure.Services.Desveladas;
 
 public sealed class CotizacionDesveladaService : ICotizacionDesveladaService
 {
-    // PENDIENTE: confirmar con el Documento Maestro y moverlo a ConfiguracionSistema.
-    private const decimal PorcentajeAnticipo = 0.30m;
+    
+    public const decimal PorcentajeAnticipo = 0.30m;
     private const int MinPersonasPorConsola = 1;
     private const int MaxPersonasPorConsola = 4;
 
@@ -86,17 +86,8 @@ public sealed class CotizacionDesveladaService : ICotizacionDesveladaService
         if (consolas.Count != claves.Count)
             throw new KeyNotFoundException("Una o más consolas no existen.");
 
-        // PENDIENTE DE DECIDIR CON EL GRUPO: esto valida el estado ACTUAL de la consola,
-        // no su disponibilidad en la fecha programada.
-        var noDisponibles = consolas
-            .Where(c => c.Estado != "Disponible")
-            .Select(c => c.NumeroConsola)
-            .OrderBy(n => n)
-            .ToList();
 
-        if (noDisponibles.Count > 0)
-            throw new DesveladaConflictoException(
-                $"Consolas no disponibles: {string.Join(", ", noDisponibles)}.");
+        // La desvelada no compromete la consola: se registra aunque hoy esté Ocupada o Apartada.
 
         var tiposConsola = consolas.Select(c => c.ClaveTipoConsola).Distinct().ToList();
 

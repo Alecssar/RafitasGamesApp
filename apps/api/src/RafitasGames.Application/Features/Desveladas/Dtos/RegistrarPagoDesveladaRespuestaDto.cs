@@ -1,12 +1,13 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿namespace RafitasGames.Application.Features.Desveladas.Dtos;
 
-namespace RafitasGames.Application.Features.Desveladas.Dtos
-{
-    internal class RegistrarPagoDesveladaRespuestaDto
-    {
-    }
-}
+public sealed record RegistrarPagoDesveladaRespuestaDto(
+    int ClavePago,
+    int ClaveDesvelada,
+    string EstadoDesvelada,
+    decimal Total,
+    decimal AnticipoMinimo,
+    decimal Pagado,
+    decimal Saldo,
+    bool AnticipoCubierto,
+    bool ConfirmadaEnEstePago
+);

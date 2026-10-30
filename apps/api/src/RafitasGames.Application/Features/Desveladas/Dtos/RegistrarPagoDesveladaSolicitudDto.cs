@@ -1,12 +1,6 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿namespace RafitasGames.Application.Features.Desveladas.Dtos;
 
-namespace RafitasGames.Application.Features.Desveladas.Dtos
-{
-    internal class RegistrarPagoDesveladaSolicitudDto
-    {
-    }
-}
+public sealed record RegistrarPagoDesveladaSolicitudDto(
+    decimal Monto,
+    string MetodoPago
+);

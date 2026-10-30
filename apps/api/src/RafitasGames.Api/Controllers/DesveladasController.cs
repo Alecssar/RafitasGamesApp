@@ -12,7 +12,7 @@ public sealed class DesveladasController : ControllerBase
     private readonly IDesveladaConsultaService _consultaService;
     private readonly ICotizacionDesveladaService _cotizacionService;
     private readonly IRegistroDesveladaService _registroService;
-
+ 
     public DesveladasController(
         IDesveladaConsultaService consultaService,
         ICotizacionDesveladaService cotizacionService,
