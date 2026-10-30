@@ -1,25 +1,128 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { PrimaryButton } from '../../../components/Buttons';
 import { Card } from '../../../components/Card';
-import { Stepper } from '../../../components/Fields';
+import { KeyValueRow, Stepper } from '../../../components/Fields';
 import { ScreenContainer } from '../../../components/ScreenContainer';
 import { colors, fonts } from '../../../constants/theme';
-import { mockArticleCounts, mockCashDay } from '../../../data/mockData';
 import { useNavigation } from '../../../navigation/NavigationContext';
 import { notify } from '../../../utils/alerts';
+import { money } from '../../../utils/format';
+import { Cargando, ErrorCarga } from '../components/EstadoCarga';
+import {
+  abrirJornada,
+  fechaHoraLocal,
+  leerMonto,
+  mensajeError,
+  obtenerArticulos,
+  obtenerResumenCaja,
+  type ArticuloDto,
+  type ResumenCajaDto,
+} from '../services/cajaApi';
+
+type Datos =
+  | { tipo: 'abierta'; resumen: ResumenCajaDto }
+  | { tipo: 'nueva'; articulos: ArticuloDto[] };
 
 export function OpenDayScreen() {
   const { goBack } = useNavigation();
-  const [fund, setFund] = useState(mockCashDay.initialFund.toFixed(2));
-  const [counts, setCounts] = useState(mockArticleCounts.map((a) => a.system));
-  const units = counts.reduce((a, b) => a + b, 0);
 
-  const onConfirm = () => {
-    const value = Number(fund.replace(/[^0-9.]/g, ''));
-    if (!value) return notify('Fondo inicial', 'El fondo inicial es obligatorio.');
-    notify('Jornada abierta', 'Fondo y conteo inicial registrados. La fecha y hora se guardan automáticamente.', goBack);
+  const [datos, setDatos] = useState<Datos | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const [intento, setIntento] = useState(0);
+
+  const [fondo, setFondo] = useState('');
+  const [conteo, setConteo] = useState<number[]>([]);
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    const control = new AbortController();
+    setDatos(undefined);
+    setError(null);
+
+    (async () => {
+      // Si ya hay una jornada abierta, se muestra su registro de apertura (solo lectura).
+      const resumen = await obtenerResumenCaja(control.signal);
+      if (resumen) {
+        setDatos({ tipo: 'abierta', resumen });
+        return;
+      }
+      const articulos = await obtenerArticulos(control.signal);
+      setConteo(articulos.map(() => 0));
+      setDatos({ tipo: 'nueva', articulos });
+    })().catch((e: unknown) => {
+      if (control.signal.aborted) return;
+      setError(mensajeError(e, 'No se pudo cargar la apertura.'));
+    });
+
+    return () => control.abort();
+  }, [intento]);
+
+  if (error) {
+    return (
+      <ScreenContainer title="Abrir jornada">
+        <ErrorCarga mensaje="No se pudo cargar la apertura." detalle={error} onRetry={() => setIntento((n) => n + 1)} />
+      </ScreenContainer>
+    );
+  }
+
+  if (datos === undefined) {
+    return (
+      <ScreenContainer title="Abrir jornada">
+        <Cargando />
+      </ScreenContainer>
+    );
+  }
+
+  // ---------- Jornada ya abierta: registro de apertura (solo lectura) ----------
+  if (datos.tipo === 'abierta') {
+    const r = datos.resumen;
+    const unidades = r.conteoInicial.reduce((s, a) => s + a.cantidad, 0);
+    return (
+      <ScreenContainer title="Registro de apertura">
+        <Card flat style={styles.section}>
+          <Text style={styles.stepTitle}>JORNADA ABIERTA · SOLO LECTURA</Text>
+          <Text style={styles.fund}>{money(r.fondoInicial)}</Text>
+          <Text style={styles.green}>Fondo inicial · Abierta el {fechaHoraLocal(r.fechaHoraApertura)}</Text>
+        </Card>
+        <Card flat style={styles.section}>
+          <Text style={styles.blockTitle}>CONTEO INICIAL DE ARTÍCULOS</Text>
+          {r.conteoInicial.map((a) => (
+            <KeyValueRow key={a.claveTipoArticulo} label={a.nombre} value={String(a.cantidad)} />
+          ))}
+          <Text style={styles.muted}>
+            {r.conteoInicial.length} tipos de artículo · {unidades} unidades registradas
+          </Text>
+        </Card>
+        <PrimaryButton label="Volver a la caja" onPress={goBack} />
+      </ScreenContainer>
+    );
+  }
+
+  // ---------- Nueva apertura ----------
+  const articulos = datos.articulos;
+  const unidades = conteo.reduce((a, b) => a + b, 0);
+
+  const onConfirm = async () => {
+    const valor = leerMonto(fondo);
+    if (!(valor > 0)) return notify('Fondo inicial', 'El fondo inicial es obligatorio.');
+    if (articulos.length === 0) {
+      return notify('Conteo inicial', 'No hay artículos en el catálogo para contar.');
+    }
+
+    setGuardando(true);
+    try {
+      await abrirJornada(
+        valor,
+        articulos.map((a, i) => ({ claveTipoArticulo: a.claveTipoArticulo, cantidad: conteo[i] ?? 0 }))
+      );
+      notify('Jornada abierta', 'Fondo y conteo inicial registrados. La fecha y hora se guardaron automáticamente.', goBack);
+    } catch (e) {
+      notify('No se pudo abrir la jornada', mensajeError(e, 'Intenta nuevamente.'));
+    } finally {
+      setGuardando(false);
+    }
   };
 
   return (
@@ -29,9 +132,11 @@ export function OpenDayScreen() {
         <View style={styles.fundRow}>
           <Text style={styles.fund}>$</Text>
           <TextInput
-            value={fund}
-            onChangeText={setFund}
+            value={fondo}
+            onChangeText={setFondo}
             keyboardType="decimal-pad"
+            placeholder="0.00"
+            placeholderTextColor={colors.textMuted}
             style={[styles.fund, styles.fundInput]}
             accessibilityLabel="Fondo inicial"
             selectTextOnFocus
@@ -44,15 +149,15 @@ export function OpenDayScreen() {
         <Text style={styles.blockTitle}>2 · CONTEO INICIAL DE ARTÍCULOS</Text>
         <Text style={styles.muted}>Tipos existentes en el catálogo · cantidades físicas</Text>
         <View style={{ gap: 6, marginTop: 4, marginBottom: 18 }}>
-          {mockArticleCounts.map((a, i) => (
-            <View key={a.name} style={styles.itemRow}>
-              <Text style={styles.itemName}>{a.name}</Text>
+          {articulos.map((a, i) => (
+            <View key={a.claveTipoArticulo} style={styles.itemRow}>
+              <Text style={styles.itemName}>{a.nombre}</Text>
               <Stepper
-                value={counts[i]}
+                value={conteo[i] ?? 0}
                 min={0}
-                max={99}
-                label={a.name}
-                onChange={(v) => setCounts((list) => list.map((x, j) => (j === i ? v : x)))}
+                max={999}
+                label={a.nombre}
+                onChange={(v) => setConteo((lista) => lista.map((x, j) => (j === i ? v : x)))}
               />
             </View>
           ))}
@@ -62,12 +167,17 @@ export function OpenDayScreen() {
       <Card flat style={styles.section}>
         <Text style={styles.readyTitle}>● CONTEO INICIAL PREPARADO</Text>
         <Text style={styles.readyText}>
-          {counts.length} tipos de artículo · {units} unidades registradas
+          {articulos.length} tipos de artículo · {unidades} unidades registradas
         </Text>
         <Text style={styles.muted}>Se guarda junto con el fondo al abrir la jornada.</Text>
       </Card>
 
-      <PrimaryButton label="Confirmar apertura de jornada" onPress={onConfirm} labelStyle={styles.cta} />
+      <PrimaryButton
+        label={guardando ? 'Guardando…' : 'Confirmar apertura de jornada'}
+        disabled={guardando}
+        onPress={onConfirm}
+        labelStyle={styles.cta}
+      />
     </ScreenContainer>
   );
 }
