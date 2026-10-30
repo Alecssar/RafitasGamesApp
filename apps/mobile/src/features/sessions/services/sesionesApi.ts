@@ -205,3 +205,94 @@ export async function obtenerSesionActivaPorConsola(
   }
   return datos as ConsultarSesionRespuestaDto;
 }
+export type RegistrarSesionSolicitudDto = CotizarSesionSolicitudDto;
+
+export interface RegistrarSesionRespuestaDto {
+  claveSesionJuego: number;
+  claveConsola: number;
+  claveJornada: number;
+  modalidad: string;
+  estadoSesion: string;
+  cantidadControles: number;
+  duracionMinutos: number | null;
+  total: number | null;
+  requierePagoPrevio: boolean;
+}
+
+export async function registrarSesion(
+  solicitud: RegistrarSesionSolicitudDto
+): Promise<RegistrarSesionRespuestaDto> {
+  const respuesta = await fetch(
+    `${obtenerUrlBaseApi()}/api/sesiones`,
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(solicitud),
+    }
+  );
+  const datos = await procesarRespuesta(respuesta);
+  if (
+    datos === null ||
+    typeof datos !== 'object' ||
+    Array.isArray(datos) ||
+    typeof (datos as Partial<RegistrarSesionRespuestaDto>)
+      .claveSesionJuego !== 'number'
+  ) {
+    throw new Error('Formato de registro de sesión inesperado.');
+  }
+  return datos as RegistrarSesionRespuestaDto;
+}
+export interface CotizarCierreSesionRespuestaDto {
+  claveSesionJuego: number;
+  tiempoEfectivoSegundos: number;
+  horasCobradas: number;
+  importeHoras: number;
+  importeControlesExtra: number;
+  total: number;
+}
+
+export interface FinalizarSesionSolicitudDto {
+  metodoPago: 'Efectivo' | 'Transferencia';
+  totalConfirmado: number;
+  montoRecibido: number;
+}
+
+export async function cotizarCierreSesion(
+  claveSesionJuego: number
+): Promise<CotizarCierreSesionRespuestaDto> {
+  if (!Number.isInteger(claveSesionJuego) || claveSesionJuego <= 0) {
+    throw new Error('Identificador de sesión inválido.');
+  }
+
+  const respuesta = await fetch(
+    `${obtenerUrlBaseApi()}/api/sesiones/${claveSesionJuego}/cierre`,
+    { headers: { Accept: 'application/json' } }
+  );
+
+  return await procesarRespuesta(respuesta) as CotizarCierreSesionRespuestaDto;
+}
+
+export async function finalizarSesion(
+  claveSesionJuego: number,
+  solicitud: FinalizarSesionSolicitudDto
+): Promise<ConsultarSesionRespuestaDto> {
+  if (!Number.isInteger(claveSesionJuego) || claveSesionJuego <= 0) {
+    throw new Error('Identificador de sesión inválido.');
+  }
+  const respuesta = await fetch(
+    `${obtenerUrlBaseApi()}/api/sesiones/${claveSesionJuego}/finalizar`,
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(solicitud),
+    }
+  );
+
+  return await procesarRespuesta(respuesta) as ConsultarSesionRespuestaDto;
+}
