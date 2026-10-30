@@ -41,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<IJornadaService, JornadaService>();
         services.AddScoped<ICajaService, CajaService>();
         services.AddScoped<IPagoDesveladaService, PagoDesveladaService>();
+        services.AddScoped<ICorteService, CorteService>();
         return services;
     }
 }
