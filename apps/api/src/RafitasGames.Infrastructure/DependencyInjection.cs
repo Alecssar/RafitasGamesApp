@@ -11,6 +11,8 @@ using RafitasGames.Application.Features.Desveladas.Interfaces;
 using RafitasGames.Infrastructure.Services.Desveladas;
 using RafitasGames.Application.Features.Jornadas.Interfaces;
 using RafitasGames.Infrastructure.Services.Jornadas;
+using RafitasGames.Application.Features.Caja.Interfaces;
+using RafitasGames.Infrastructure.Services.Caja;
 namespace RafitasGames.Infrastructure;
 
 public static class DependencyInjection
@@ -37,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<IFinalizacionSesionService, FinalizacionSesionService>();
         services.AddScoped<IMonitoreoSesionService, MonitoreoSesionService>();
         services.AddScoped<IJornadaService, JornadaService>();
+        services.AddScoped<ICajaService, CajaService>();
         return services;
     }
 }
