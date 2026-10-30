@@ -1,62 +1,200 @@
-﻿
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using RafitasGames.Application.Features.Sesiones.Dtos;
 using RafitasGames.Application.Features.Sesiones.Exceptions;
 using RafitasGames.Application.Features.Sesiones.Interfaces;
+using RafitasGames.Domain.Entities;
 using RafitasGames.Infrastructure.Persistence;
-
 namespace RafitasGames.Infrastructure.Services.Sesiones;
-public sealed class FinalizacionSesionService
-    : IFinalizacionSesionService
+public sealed class FinalizacionSesionService : IFinalizacionSesionService
 {
     private readonly RafitasGamesDbContext _context;
-    public FinalizacionSesionService(
-        RafitasGamesDbContext context)
+    public FinalizacionSesionService(RafitasGamesDbContext context)
     {
         _context = context;
     }
-    public async Task<ConsultarSesionRespuestaDto> FinalizarAsync(
+    public async Task<CotizarCierreSesionRespuestaDto> CotizarCierreAsync(
         int claveSesionJuego,
-       CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default)
     {
-        // 1. Validar identificador.
         if (claveSesionJuego <= 0)
-            throw new ArgumentException(
-                "Clave de sesión inválida.");
-        // 2. Consultar la sesión real.
+            throw new ArgumentException("Clave de sesión inválida.");
+
         var sesion = await _context.SesionesJuego
             .AsNoTracking()
-            .SingleOrDefaultAsync(
-                s => s.ClaveSesionJuego == claveSesionJuego &&
-                     !s.Eliminado,
-                cancellationToken);
-        if (sesion is null)
-            throw new KeyNotFoundException(
-                "Sesión no encontrada.");
-        // 3. Validar estado.
+            .SingleOrDefaultAsync(s => s.ClaveSesionJuego == claveSesionJuego && !s.Eliminado,
+                cancellationToken)
+            ?? throw new KeyNotFoundException("Sesión no encontrada.");
+        return CalcularCierre(sesion, DateTime.UtcNow);
+    }
+    public async Task<ConsultarSesionRespuestaDto> FinalizarAsync(
+        int claveSesionJuego,
+        FinalizarSesionSolicitudDto solicitud,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await FinalizarEnTransaccionAsync(claveSesionJuego, solicitud, cancellationToken);
+        }
+        catch (PostgresException ex) when (
+            ex.SqlState == PostgresErrorCodes.SerializationFailure ||
+            ex.SqlState == PostgresErrorCodes.DeadlockDetected)
+        {
+            throw new CotizacionConflictoException(
+                "Otra operación modificó la sesión o la caja. Consulta el estado antes de reintentar.");
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is PostgresException pg &&
+            (pg.SqlState == PostgresErrorCodes.SerializationFailure ||
+             pg.SqlState == PostgresErrorCodes.DeadlockDetected))
+        {
+            throw new CotizacionConflictoException(
+                "Conflicto de concurrencia. Consulta el estado antes de reintentar.");
+        }
+    }
+    private async Task<ConsultarSesionRespuestaDto> FinalizarEnTransaccionAsync(
+        int claveSesionJuego,
+        FinalizarSesionSolicitudDto solicitud,
+        CancellationToken cancellationToken)
+    {
+        if (claveSesionJuego <= 0)
+            throw new ArgumentException("Clave de sesión inválida.");
+        ArgumentNullException.ThrowIfNull(solicitud);
+        var metodo = solicitud.MetodoPago?.Trim();
+        if (metodo is not ("Efectivo" or "Transferencia"))
+            throw new ArgumentException("El método debe ser Efectivo o Transferencia.");
+        if (solicitud.TotalConfirmado <= 0 || solicitud.MontoRecibido <= 0)
+            throw new ArgumentException("Los importes deben ser mayores que cero.");
+        await using var transaccion = await _context.Database
+            .BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+        // Bloqueo por sesión: impide dos cierres o un cierre concurrente con pausa.
+        var sesion = await _context.SesionesJuego
+            .FromSqlInterpolated($"""
+                SELECT * FROM "SesionJuego"
+                WHERE "ClaveSesionJuego" = {claveSesionJuego}
+                FOR UPDATE
+                """)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (sesion is null || sesion.Eliminado)
+            throw new KeyNotFoundException("Sesión no encontrada.");
+        var consola = await _context.Consolas
+            .FromSqlInterpolated($"""
+                SELECT * FROM "Consola"
+                WHERE "ClaveConsola" = {sesion.ClaveConsola}
+                FOR UPDATE
+                """)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (consola is null || consola.Eliminado)
+            throw new CotizacionConflictoException("Consola asociada no encontrada.");
+        var estadoConsola = await _context.EstadosConsola.AsNoTracking()
+            .Where(e => e.ClaveEstadoConsola == consola.ClaveEstadoConsola && !e.Eliminado)
+            .Select(e => e.Nombre)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (estadoConsola != (sesion.EstadoSesion == "Pausada" ? "Pausada" : "Ocupada"))
+            throw new CotizacionConflictoException("El estado de la consola no coincide con la sesión.");
+        var jornadaAbierta = await _context.Jornadas.AsNoTracking()
+            .AnyAsync(j => j.ClaveJornada == sesion.ClaveJornada &&
+                           !j.Eliminado && j.FechaHoraCierre == null, cancellationToken);
+        if (!jornadaAbierta)
+            throw new CotizacionConflictoException("La Jornada asociada ya no está abierta.");
+        var ahora = DateTime.UtcNow;
+        var cierre = CalcularCierre(sesion, ahora);
+        if (solicitud.TotalConfirmado != cierre.Total)
+            throw new CotizacionConflictoException(
+                "El importe cambió antes de confirmar. Actualiza la cotización de cierre.");
+        if (solicitud.MontoRecibido < cierre.Total)
+            throw new ArgumentException("El monto recibido es insuficiente.");
+        if (metodo == "Transferencia" && solicitud.MontoRecibido != cierre.Total)
+            throw new ArgumentException("Una transferencia debe coincidir con el importe exacto.");
+        var estadoDisponible = await _context.EstadosConsola.AsNoTracking()
+            .Where(e => e.Nombre == "Disponible" && !e.Eliminado)
+            .Select(e => (int?)e.ClaveEstadoConsola)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (estadoDisponible is null)
+            throw new CotizacionConflictoException("No existe un estado Disponible válido.");
+        if (sesion.EstadoSesion == "Pausada")
+        {
+            var segundosPausaActual = (ahora - sesion.FechaHoraInicioPausa!.Value).TotalMinutes;
+            sesion.TiempoPausadoMinutos = checked(sesion.TiempoPausadoMinutos +
+                (int)Math.Ceiling(segundosPausaActual));
+            sesion.FechaHoraInicioPausa = null;
+        }
+        // El monto registrado es el cargo real; el efectivo sobrante es cambio.
+        _context.Pagos.Add(new Pago
+        {
+            ClaveJornada = sesion.ClaveJornada,
+            ClaveSesionJuego = sesion.ClaveSesionJuego,
+            ClaveDesvelada = null,
+            MontoPagado = cierre.Total,
+            MetodoPago = metodo!,
+            EstadoVerificacionTransferencia = metodo == "Transferencia" ? "Pendiente" : null,
+            FechaHoraPago = ahora,
+            Eliminado = false
+        });
+        sesion.FechaHoraFin = ahora;
+        sesion.EstadoSesion = "Finalizada";
+        consola.ClaveEstadoConsola = estadoDisponible.Value;
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaccion.CommitAsync(cancellationToken);
+        return new ConsultarSesionRespuestaDto(
+            sesion.ClaveSesionJuego,
+            sesion.ClaveConsola,
+            sesion.ClaveJornada,
+            sesion.ModalidadSesion,
+            sesion.EstadoSesion,
+            sesion.FechaHoraInicio,
+            sesion.FechaHoraFin,
+            sesion.DuracionContratadaMinutos,
+            sesion.TiempoPausadoMinutos,
+            sesion.FechaHoraInicioPausa,
+            sesion.CantidadControles
+        );
+    }
+    private static CotizarCierreSesionRespuestaDto CalcularCierre(
+        SesionJuego sesion, DateTime ahora)
+    {
         if (sesion.FechaHoraFin is not null ||
             sesion.EstadoSesion is not ("Activa" or "Pausada"))
-        {
+            throw new CotizacionConflictoException("La sesión no puede finalizarse en su estado actual.");
+        if (sesion.ModalidadSesion != "Abierto")
             throw new CotizacionConflictoException(
-                "La sesión no puede finalizarse en su estado actual.");
-        }
-        if (sesion.FechaHoraInicio is null)
+                "La finalización de modalidades con pago previo todavía no está habilitada.");
+        if (sesion.FechaHoraInicio is null || sesion.FechaHoraInicio.Value > ahora)
+            throw new CotizacionConflictoException("Fecha de inicio inválida.");
+        if (sesion.TiempoPausadoMinutos < 0 ||
+            (sesion.EstadoSesion == "Pausada") != (sesion.FechaHoraInicioPausa is not null))
+            throw new CotizacionConflictoException("Datos de pausa inconsistentes.");
+        if (sesion.PrecioHoraAplicado is null || sesion.PrecioHoraAplicado <= 0)
+            throw new CotizacionConflictoException("La sesión no tiene una tarifa por hora válida.");
+        if (sesion.CantidadControles < 1 || sesion.CantidadControles > 5)
+            throw new CotizacionConflictoException("Cantidad de controles inconsistente.");
+        double segundosPausaActual = 0;
+        if (sesion.EstadoSesion == "Pausada")
         {
-            throw new CotizacionConflictoException(
-                "La sesión no tiene una fecha de inicio válida.");
+            if (sesion.FechaHoraInicioPausa!.Value < sesion.FechaHoraInicio.Value ||
+                sesion.FechaHoraInicioPausa.Value > ahora)
+                throw new CotizacionConflictoException("Fecha de pausa inválida.");
+            segundosPausaActual = (ahora - sesion.FechaHoraInicioPausa.Value).TotalSeconds;
         }
-        // 4. Comprobar coherencia de pausa.
-        if ((sesion.EstadoSesion == "Pausada" &&
-             sesion.FechaHoraInicioPausa is null) ||
-            (sesion.EstadoSesion == "Activa" &&
-             sesion.FechaHoraInicioPausa is not null))
-        {
-            throw new CotizacionConflictoException(
-                "El estado de pausa de la sesión es inconsistente.");
-        }
-        // 5. Pendiente de integración con Caja.
-        // No cerrar ni liberar la consola sin validar el cobro.
-        throw new CotizacionConflictoException(
-            "Finalización pendiente de integración con Caja/Pagos.");
+        double segundosEfectivos = Math.Max(0,
+            (ahora - sesion.FechaHoraInicio.Value).TotalSeconds -
+            sesion.TiempoPausadoMinutos * 60d - segundosPausaActual);
+        int horas = Math.Max(1, checked((int)Math.Ceiling(segundosEfectivos / 3600d)));
+        var importeHoras = horas * sesion.PrecioHoraAplicado.Value;
+        int extras = Math.Max(0, sesion.CantidadControles - 2);
+        if (extras > 0 && (sesion.PrecioControlExtraAplicado is null ||
+                           sesion.PrecioControlExtraAplicado <= 0))
+            throw new CotizacionConflictoException("No existe un precio de controles extra válido.");
+        var importeExtras = extras * (sesion.PrecioControlExtraAplicado ?? 0m);
+        var total = decimal.Round(importeHoras + importeExtras, 2,
+            MidpointRounding.AwayFromZero);
+        return new CotizarCierreSesionRespuestaDto(
+            sesion.ClaveSesionJuego,
+            (long)segundosEfectivos,
+            horas,
+            importeHoras,
+            importeExtras,
+            total
+        );
     }
 }
