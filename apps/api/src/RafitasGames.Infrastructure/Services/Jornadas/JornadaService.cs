@@ -36,6 +36,18 @@ public sealed class JornadaService : IJornadaService
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    // Artículos activos del catálogo (para el conteo inicial).
+    public async Task<IReadOnlyList<ArticuloDto>> ObtenerArticulosAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await _context.TiposArticulo
+            .AsNoTracking()
+            .Where(t => !t.Eliminado)
+            .OrderBy(t => t.ClaveTipoArticulo)
+            .Select(t => new ArticuloDto(t.ClaveTipoArticulo, t.Nombre))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<JornadaDto> AbrirAsync(
         AbrirJornadaSolicitudDto solicitud,
         CancellationToken cancellationToken = default)

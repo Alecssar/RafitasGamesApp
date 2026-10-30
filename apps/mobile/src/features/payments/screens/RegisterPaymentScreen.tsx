@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { PrimaryButton } from '../../../components/Buttons';
@@ -6,36 +6,88 @@ import { Card } from '../../../components/Card';
 import { ScreenContainer } from '../../../components/ScreenContainer';
 import { colors, fonts } from '../../../constants/theme';
 import { useNavigation, useRouteParams } from '../../../navigation/NavigationContext';
-import { useDemoStore } from '../../../store/DemoStore';
-import type { Overnight } from '../../../types/index';
 import { notify } from '../../../utils/alerts';
 import { money } from '../../../utils/format';
-import { minDeposit, overnightPaid, overnightSummary, overnightTotal } from '../../../utils/overnight';
-
-type Method = 'Efectivo' | 'Transferencia';
+import { Cargando, ErrorCarga } from '../../cash/components/EstadoCarga';
+import {
+  leerMonto,
+  mensajeError,
+  obtenerResumenPagoDesvelada,
+  registrarPagoDesvelada,
+  type MetodoPago,
+  type ResumenPagoDesveladaDto,
+} from '../../cash/services/cajaApi';
 
 /**
- * M-07 · Registrar pago de desvelada. La variante se decide sola:
+ * M-07 · Registrar pago de desvelada (conectado a la API de Caja).
+ * La variante se decide sola:
  *  A) Pago total · sin anticipo   → no hay pagos y el monto cubre el total
  *  B) Anticipo inicial · 30 % mín → no hay pagos y el monto es parcial
  *  C) Pago restante                → ya existe un anticipo
  */
 export function RegisterPaymentScreen() {
-  const { overnightId, draft } = useRouteParams('RegisterPayment');
-  const { goBack, popThenNavigate } = useNavigation();
-  const { overnights, consoles, addOvernightPayment, createOvernight, addTransfer } = useDemoStore();
+  const { claveDesvelada } = useRouteParams('RegisterPayment');
+  const { goBack } = useNavigation();
 
-  const existing = overnightId ? overnights.find((o) => o.id === overnightId) : undefined;
-  const base: Omit<Overnight, 'id' | 'folio'> = existing ?? draft!;
+  const [datos, setDatos] = useState<ResumenPagoDesveladaDto | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const [intento, setIntento] = useState(0);
 
-  const total = overnightTotal(base, consoles);
-  const paid = overnightPaid(base);
-  const balance = total - paid;
-  const deposit = minDeposit(total);
+  const [amountText, setAmountText] = useState('');
+  const [method, setMethod] = useState<MetodoPago>('Efectivo');
+  const [guardando, setGuardando] = useState(false);
 
-  const [amountText, setAmountText] = useState(String(paid > 0 ? balance : draft ? deposit : balance));
-  const [method, setMethod] = useState<Method>('Efectivo');
-  const amount = Number(amountText.replace(/[^0-9.]/g, '')) || 0;
+  useEffect(() => {
+    if (claveDesvelada === undefined) return;
+    const control = new AbortController();
+    setDatos(undefined);
+    setError(null);
+
+    obtenerResumenPagoDesvelada(claveDesvelada, control.signal)
+      .then((d) => {
+        // Se propone cobrar el saldo completo; el usuario puede capturar un anticipo.
+        setAmountText(String(d.saldo));
+        setDatos(d);
+      })
+      .catch((e: unknown) => {
+        if (control.signal.aborted) return;
+        setError(mensajeError(e, 'No se pudo cargar la desvelada.'));
+      });
+
+    return () => control.abort();
+  }, [claveDesvelada, intento]);
+
+  if (claveDesvelada === undefined) {
+    return (
+      <ScreenContainer title="Registrar pago">
+        <Text style={styles.note}>Abre esta pantalla desde el detalle de una desvelada.</Text>
+        <PrimaryButton label="Volver" onPress={goBack} />
+      </ScreenContainer>
+    );
+  }
+
+  if (error) {
+    return (
+      <ScreenContainer title="Registrar pago">
+        <ErrorCarga mensaje="No se pudo cargar la desvelada." detalle={error} onRetry={() => setIntento((n) => n + 1)} />
+      </ScreenContainer>
+    );
+  }
+
+  if (datos === undefined) {
+    return (
+      <ScreenContainer title="Registrar pago">
+        <Cargando />
+      </ScreenContainer>
+    );
+  }
+
+  const total = datos.total;
+  const paid = datos.pagado;
+  const balance = datos.saldo;
+  const deposit = datos.anticipoMinimo;
+  const amountValue = leerMonto(amountText);
+  const amount = Number.isNaN(amountValue) ? 0 : amountValue;
   const after = balance - amount;
 
   const variant: 'A' | 'B' | 'C' = paid > 0 ? 'C' : amount >= total ? 'A' : 'B';
@@ -56,34 +108,30 @@ export function RegisterPaymentScreen() {
     C: `Pago previo: ${money(paid, 0)} · Pago nuevo: ${money(amount, 0)}`,
   }[variant];
 
-  const folio = existing ? existing.folio : 'nueva';
-  const typeLabel = overnightSummary(base, consoles, false);
+  const typeLabel = `${datos.numeroPersonas} personas · ${datos.nombreCliente}`;
+  const pagada = balance <= 0;
 
-  const onRegister = () => {
-    if (amount <= 0) return notify('Monto inválido', 'Captura el monto recibido.');
+  const onRegister = async () => {
+    if (pagada) return notify('Sin saldo', 'La desvelada ya está completamente pagada.');
+    if (!(amount > 0)) return notify('Monto inválido', 'Captura el monto recibido.');
     if (amount > balance) return notify('Monto mayor al saldo', `El saldo es de ${money(balance)}.`);
     if (variant === 'B' && amount < deposit) {
       return notify('Anticipo insuficiente', `El anticipo mínimo es ${money(deposit)} (30 % del total).`);
     }
-    const payment = {
-      concept: variant === 'A' ? 'Pago completo' : variant === 'B' ? 'Anticipo' : 'Pago restante',
-      amount,
-      method,
-    };
-    let id = existing?.id;
-    if (existing) addOvernightPayment(existing.id, payment);
-    else id = createOvernight({ ...base, payments: [payment] });
-    if (method === 'Transferencia') addTransfer(`Pago de desvelada · ${folio}`, amount);
 
-    const msg =
-      method === 'Transferencia'
-        ? 'Transferencia registrada como pendiente de verificación del Dueño.'
-        : 'Pago en efectivo registrado.';
-    notify('Pago registrado', msg, () => {
-      // Desde "Nueva desvelada" se cierran captura + pago; desde el detalle solo el pago.
-      if (existing) goBack();
-      else popThenNavigate(2, 'OvernightDetail', { id: id! });
-    });
+    setGuardando(true);
+    try {
+      await registrarPagoDesvelada(datos.claveDesvelada, amount, method);
+      const msg =
+        method === 'Transferencia'
+          ? 'Transferencia registrada como pendiente de verificación del Dueño.'
+          : 'Pago en efectivo registrado.';
+      notify('Pago registrado', msg, goBack);
+    } catch (e) {
+      notify('No se pudo registrar el pago', mensajeError(e, 'Intenta nuevamente.'));
+    } finally {
+      setGuardando(false);
+    }
   };
 
   const bannerColors = banner.tone === 'red' ? { bg: colors.redBg, fg: colors.red } : { bg: colors.yellowBg, fg: colors.yellow };
@@ -94,8 +142,7 @@ export function RegisterPaymentScreen() {
       <View style={[styles.banner, { backgroundColor: bannerColors.bg }]}>
         <Text style={[styles.bannerLabel, { color: bannerColors.fg }]}>{banner.label}</Text>
         <Text style={styles.bannerText}>
-          Desvelada {folio === 'nueva' ? '' : `${folio} · `}
-          {typeLabel}
+          Desvelada #{datos.claveDesvelada} · {typeLabel}
         </Text>
       </View>
 
@@ -106,7 +153,7 @@ export function RegisterPaymentScreen() {
           <Mini label="Pagado" value={money(paid, 0)} color={colors.green} />
           <Mini label="Saldo" value={money(balance, 0)} color={colors.yellow} />
         </View>
-        <Text style={[styles.note, variant === 'B' && { color: colors.yellow }]}>{note}</Text>
+        <Text style={[styles.note, variant === 'B' && { color: colors.yellow }]}>{pagada ? 'Completamente pagada' : note}</Text>
       </Card>
 
       <Card flat style={styles.section}>
@@ -127,7 +174,7 @@ export function RegisterPaymentScreen() {
         </View>
         <Text style={styles.methodLabel}>Método de pago - Elegir uno</Text>
         <View style={styles.row}>
-          {(['Efectivo', 'Transferencia'] as Method[]).map((m) => {
+          {(['Efectivo', 'Transferencia'] as MetodoPago[]).map((m) => {
             const active = m === method;
             return (
               <Pressable
@@ -154,7 +201,13 @@ export function RegisterPaymentScreen() {
         <Text style={styles.resultText}>{result}</Text>
       </Card>
 
-      <PrimaryButton label={cta} height={44} onPress={onRegister} labelStyle={{ fontFamily: fonts.latoBold, fontSize: 14 }} />
+      <PrimaryButton
+        label={guardando ? 'Registrando…' : cta}
+        height={44}
+        disabled={guardando || pagada}
+        onPress={onRegister}
+        labelStyle={{ fontFamily: fonts.latoBold, fontSize: 14 }}
+      />
       <Text style={styles.foot}>Origen vinculado automáticamente · No editar consola ni tarifa.</Text>
     </ScreenContainer>
   );

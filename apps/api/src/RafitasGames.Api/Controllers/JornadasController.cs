@@ -39,6 +39,19 @@ public sealed class JornadasController : ControllerBase
         return Ok(jornada);
     }
 
+    [HttpGet("articulos")]
+    [ProducesResponseType(
+        typeof(IReadOnlyList<ArticuloDto>),
+        StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ArticuloDto>>> ObtenerArticulos(
+        CancellationToken cancellationToken)
+    {
+        var articulos = await _jornadaService
+            .ObtenerArticulosAsync(cancellationToken);
+
+        return Ok(articulos);
+    }
+
     [HttpPost("apertura")]
     [ProducesResponseType(
         typeof(JornadaDto),
