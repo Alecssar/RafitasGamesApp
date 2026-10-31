@@ -19,6 +19,11 @@ using RafitasGames.Infrastructure.Services.Jornadas;
 using RafitasGames.Application.Features.Caja.Interfaces;
 using RafitasGames.Infrastructure.Services.Caja;
 
+using RafitasGames.Application.Features.Estadisticas.Interfaces;
+using RafitasGames.Application.Features.Configuracion.Interfaces;
+using RafitasGames.Infrastructure.Services.Estadisticas;
+using RafitasGames.Infrastructure.Services.Configuracion;
+
 namespace RafitasGames.Infrastructure;
 
 public static class DependencyInjection
@@ -66,6 +71,11 @@ public static class DependencyInjection
         // Caja
         services.AddScoped<ICajaService, CajaService>();
         services.AddScoped<ICorteService, CorteService>();
+
+        //estadistica
+        services.AddScoped<IEstadisticasService, EstadisticasService>();
+        services.AddScoped<IConfiguracionConsultaService, ConfiguracionConsultaService>();
+
 
         return services;
     }
