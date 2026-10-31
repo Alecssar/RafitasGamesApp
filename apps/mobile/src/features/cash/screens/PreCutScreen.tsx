@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { PrimaryButton } from '../../../components/Buttons';
@@ -7,33 +7,112 @@ import { Stepper } from '../../../components/Fields';
 import { MoneyStat } from '../../../components/MoneyStat';
 import { ScreenContainer } from '../../../components/ScreenContainer';
 import { colors, fonts } from '../../../constants/theme';
-import { mockArticleCounts, mockCashDay } from '../../../data/mockData';
 import { useNavigation } from '../../../navigation/NavigationContext';
+import { notify } from '../../../utils/alerts';
 import { money } from '../../../utils/format';
-
-// DEMO DATA: valores iniciales de captura para la presentación.
-const DEMO_COUNTED = 1300;
-const DEMO_PHYSICAL = [9, 6, 24, 4];
+import { Cargando, ErrorCarga } from '../components/EstadoCarga';
+import {
+  generarPrecorte,
+  leerMonto,
+  mensajeError,
+  obtenerResumenCaja,
+  type ResumenCajaDto,
+} from '../services/cajaApi';
 
 export function PreCutScreen() {
-  const { navigate } = useNavigation();
-  const withdrawn = mockCashDay.withdrawals.reduce((a, b) => a + b, 0);
-  const expected = mockCashDay.initialFund + mockCashDay.cashCollected - withdrawn;
+  const { navigate, goBack } = useNavigation();
 
-  const [countedText, setCountedText] = useState(String(DEMO_COUNTED));
-  const [physical, setPhysical] = useState(DEMO_PHYSICAL);
-  const counted = Number(countedText.replace(/[^0-9.]/g, '')) || 0;
+  // undefined = cargando · null = no hay jornada abierta
+  const [resumen, setResumen] = useState<ResumenCajaDto | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const [intento, setIntento] = useState(0);
+
+  const [countedText, setCountedText] = useState('');
+  const [physical, setPhysical] = useState<number[]>([]);
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    const control = new AbortController();
+    setResumen(undefined);
+    setError(null);
+
+    obtenerResumenCaja(control.signal)
+      .then((r) => {
+        // El conteo físico empieza igual al del sistema; se ajusta lo que falte.
+        if (r) setPhysical(r.conteoInicial.map((a) => a.cantidad));
+        setResumen(r);
+      })
+      .catch((e: unknown) => {
+        if (control.signal.aborted) return;
+        setError(mensajeError(e, 'No se pudo cargar la caja.'));
+      });
+
+    return () => control.abort();
+  }, [intento]);
+
+  if (error) {
+    return (
+      <ScreenContainer title="Precorte" subtitle="Preparación y conteo final · Dueño">
+        <ErrorCarga mensaje="No se pudo cargar la caja." detalle={error} onRetry={() => setIntento((n) => n + 1)} />
+      </ScreenContainer>
+    );
+  }
+
+  if (resumen === undefined) {
+    return (
+      <ScreenContainer title="Precorte" subtitle="Preparación y conteo final · Dueño">
+        <Cargando />
+      </ScreenContainer>
+    );
+  }
+
+  if (resumen === null) {
+    return (
+      <ScreenContainer title="Precorte" subtitle="Preparación y conteo final · Dueño">
+        <Card flat style={styles.section}>
+          <Text style={styles.blockTitle}>No hay una jornada abierta</Text>
+          <Text style={styles.small2}>Abre la jornada antes de preparar el precorte.</Text>
+        </Card>
+        <PrimaryButton label="Volver a la caja" onPress={goBack} />
+      </ScreenContainer>
+    );
+  }
+
+  const articulos = resumen.conteoInicial;
+  const expected = resumen.efectivoEsperado;
+  const countedValue = leerMonto(countedText);
+  const counted = Number.isNaN(countedValue) ? 0 : countedValue;
   const diff = counted - expected;
 
-  const missing = mockArticleCounts
-    .map((a, i) => ({ name: a.name, delta: physical[i] - a.system }))
+  const missing = articulos
+    .map((a, i) => ({ name: a.nombre, delta: (physical[i] ?? 0) - a.cantidad }))
     .filter((x) => x.delta !== 0);
 
   const cashSummary = diff === 0 ? 'cuadra' : diff < 0 ? `faltante ${money(-diff, 0)}` : `sobrante ${money(diff, 0)}`;
   const equipSummary =
     missing.length === 0
       ? 'completo'
-      : missing.map((m) => `${Math.abs(m.delta)} ${m.name.toLowerCase().replace(/es$|s$/, '')}`).join(', ');
+      : missing.map((m) => `${m.delta > 0 ? '+' : ''}${m.delta} ${m.name.toLowerCase()}`).join(', ');
+
+  const onGenerar = async () => {
+    if (Number.isNaN(countedValue)) {
+      return notify('Efectivo contado', 'Captura el efectivo físico que hay en caja.');
+    }
+
+    setGuardando(true);
+    try {
+      await generarPrecorte(
+        countedValue,
+        articulos.map((a, i) => ({ claveTipoArticulo: a.claveTipoArticulo, cantidad: physical[i] ?? 0 }))
+      );
+      // La revisión consulta el precorte guardado en la API.
+      navigate('CutReview', { counted: countedValue, physical });
+    } catch (e) {
+      notify('No se pudo generar el precorte', mensajeError(e, 'Intenta nuevamente.'));
+    } finally {
+      setGuardando(false);
+    }
+  };
 
   return (
     <ScreenContainer title="Precorte" subtitle="Preparación y conteo final · Dueño">
@@ -44,8 +123,8 @@ export function PreCutScreen() {
 
       <View style={styles.row}>
         <MoneyStat compact label="Esperado" value={money(expected, 0)} note={{ label: 'Separado', tone: 'green', dot: true }} />
-        <MoneyStat compact label="Transfer." value={money(mockCashDay.transfers, 0)} note={{ label: 'Separado', tone: 'yellow', dot: true }} />
-        <MoneyStat compact label="Retiros" value={money(withdrawn, 0)} note={{ label: 'Separado', tone: 'orange', dot: true }} />
+        <MoneyStat compact label="Transfer." value={money(resumen.transferencias, 0)} note={{ label: 'Separado', tone: 'yellow', dot: true }} />
+        <MoneyStat compact label="Retiros" value={money(resumen.totalRetirado, 0)} note={{ label: 'Separado', tone: 'orange', dot: true }} />
       </View>
 
       <Card flat style={[styles.section, styles.countedRow]}>
@@ -59,6 +138,8 @@ export function PreCutScreen() {
             value={countedText}
             onChangeText={setCountedText}
             keyboardType="decimal-pad"
+            placeholder="0"
+            placeholderTextColor={colors.textMuted}
             style={[styles.countedText, styles.countedInput]}
             accessibilityLabel="Efectivo físico contado"
             selectTextOnFocus
@@ -81,21 +162,22 @@ export function PreCutScreen() {
           <Text style={[styles.th, { flex: 0.8 }]}>Sistema</Text>
           <Text style={[styles.th, { flex: 1.3 }]}>Físico</Text>
         </View>
-        {mockArticleCounts.map((a, i) => {
-          const ok = physical[i] === a.system;
+        {articulos.map((a, i) => {
+          const value = physical[i] ?? 0;
+          const ok = value === a.cantidad;
           return (
-            <View key={a.name} style={styles.tr}>
-              <Text style={[styles.td, { flex: 1.4 }]}>{a.name}</Text>
-              <Text style={[styles.tdNum, { flex: 0.8 }]}>{a.system}</Text>
+            <View key={a.claveTipoArticulo} style={styles.tr}>
+              <Text style={[styles.td, { flex: 1.4 }]}>{a.nombre}</Text>
+              <Text style={[styles.tdNum, { flex: 0.8 }]}>{a.cantidad}</Text>
               <View style={{ flex: 1.3 }}>
                 <View style={[styles.physBox, { backgroundColor: ok ? colors.background : colors.redBg }]}>
                   <Stepper
                     variant="inline"
-                    value={physical[i]}
+                    value={value}
                     min={0}
-                    max={99}
+                    max={999}
                     color={ok ? colors.green : colors.red}
-                    label={a.name}
+                    label={a.nombre}
                     onChange={(v) => setPhysical((list) => list.map((x, j) => (j === i ? v : x)))}
                   />
                 </View>
@@ -114,8 +196,9 @@ export function PreCutScreen() {
       </View>
 
       <PrimaryButton
-        label="Generar precorte → Revisión / cierre"
-        onPress={() => navigate('CutReview', { counted, physical })}
+        label={guardando ? 'Generando…' : 'Generar precorte → Revisión / cierre'}
+        disabled={guardando}
+        onPress={onGenerar}
         labelStyle={{ fontFamily: fonts.latoBold, fontSize: 14 }}
       />
     </ScreenContainer>

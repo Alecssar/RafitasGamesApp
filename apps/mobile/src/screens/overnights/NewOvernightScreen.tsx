@@ -15,7 +15,7 @@ import { notify } from '../../utils/alerts';
 import { consoleName, money } from '../../utils/format';
 import { minDeposit, overnightTotal } from '../../utils/overnight';
 
-const DAYS = ['Hoy', 'Mañana', 'Sáb', 'Dom', 'Lun', 'Mar', 'Mié'];
+const DAYS = ['Hoy', 'Mañana', 'Sábado', 'Domingo', 'Lunes', 'Martes', 'Miércoles'];
 const HOURS = ['20:00', '21:00', '22:00', '23:00'];
 
 type Sheet = { kind: 'date' } | { kind: 'hour' } | { kind: 'console'; index: number } | null;

@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿
+using Microsoft.AspNetCore.Mvc;
 using RafitasGames.Application.Features.Desveladas.Dtos;
 using RafitasGames.Application.Features.Desveladas.Exceptions;
 using RafitasGames.Application.Features.Desveladas.Interfaces;
@@ -12,7 +13,7 @@ public sealed class DesveladasController : ControllerBase
     private readonly IDesveladaConsultaService _consultaService;
     private readonly ICotizacionDesveladaService _cotizacionService;
     private readonly IRegistroDesveladaService _registroService;
- 
+
     public DesveladasController(
         IDesveladaConsultaService consultaService,
         ICotizacionDesveladaService cotizacionService,

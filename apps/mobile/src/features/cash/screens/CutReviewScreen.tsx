@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { PrimaryButton } from '../../../components/Buttons';
@@ -6,64 +6,123 @@ import { Card } from '../../../components/Card';
 import { KeyValueRow } from '../../../components/Fields';
 import { ScreenContainer } from '../../../components/ScreenContainer';
 import { colors, fonts } from '../../../constants/theme';
-import { mockArticleCounts, mockCashDay } from '../../../data/mockData';
-import { useNavigation, useRouteParams } from '../../../navigation/NavigationContext';
-import { useDemoStore } from '../../../store/DemoStore';
-import { confirmAction } from '../../../utils/alerts';
+import { useNavigation } from '../../../navigation/NavigationContext';
+import { confirmAction, notify } from '../../../utils/alerts';
 import { money } from '../../../utils/format';
+import { Cargando, ErrorCarga } from '../components/EstadoCarga';
+import {
+  confirmarCierre,
+  mensajeError,
+  obtenerPrecortePendiente,
+  type CorteDetalleDto,
+} from '../services/cajaApi';
 
 export function CutReviewScreen() {
-  const { counted, physical } = useRouteParams('CutReview');
-  const { popThenNavigate } = useNavigation();
-  const { addCashCut } = useDemoStore();
+  const { popThenNavigate, goBack } = useNavigation();
 
-  const withdrawn = mockCashDay.withdrawals.reduce((a, b) => a + b, 0);
-  const expected = mockCashDay.initialFund + mockCashDay.cashCollected - withdrawn;
-  const diff = counted - expected;
+  // undefined = cargando · null = no hay precorte pendiente
+  const [corte, setCorte] = useState<CorteDetalleDto | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const [intento, setIntento] = useState(0);
+  const [cerrando, setCerrando] = useState(false);
+
+  useEffect(() => {
+    const control = new AbortController();
+    setCorte(undefined);
+    setError(null);
+
+    obtenerPrecortePendiente(control.signal)
+      .then(setCorte)
+      .catch((e: unknown) => {
+        if (control.signal.aborted) return;
+        setError(mensajeError(e, 'No se pudo cargar el precorte.'));
+      });
+
+    return () => control.abort();
+  }, [intento]);
+
+  const titulo = 'Revisión precorte / Cierre oficial';
+
+  if (error) {
+    return (
+      <ScreenContainer title={titulo}>
+        <ErrorCarga mensaje="No se pudo cargar el precorte." detalle={error} onRetry={() => setIntento((n) => n + 1)} />
+      </ScreenContainer>
+    );
+  }
+
+  if (corte === undefined) {
+    return (
+      <ScreenContainer title={titulo}>
+        <Cargando />
+      </ScreenContainer>
+    );
+  }
+
+  if (corte === null) {
+    return (
+      <ScreenContainer title={titulo}>
+        <Card flat style={styles.section}>
+          <Text style={styles.blockTitle}>No hay un precorte pendiente</Text>
+          <Text style={styles.muted}>Genera el precorte desde la caja antes de cerrar la jornada.</Text>
+        </Card>
+        <PrimaryButton label="Volver" onPress={goBack} />
+      </ScreenContainer>
+    );
+  }
+
+  const diff = corte.diferencia;
 
   // El cierre oficial corresponde únicamente al Dueño.
   const onClose = () =>
-    confirmAction('Confirmar cierre oficial', 'Se registrará el corte de la jornada. Esta acción es exclusiva del Dueño.', 'Cerrar jornada', () => {
-      addCashCut({
-        period: 'Jornada de hoy',
-        initialFund: mockCashDay.initialFund,
-        cashCollected: mockCashDay.cashCollected,
-        transfers: mockCashDay.transfers,
-        withdrawals: withdrawn,
-        difference: diff,
-      });
-      popThenNavigate(2, 'CutHistory');
-    });
+    confirmAction(
+      'Confirmar cierre oficial',
+      'Se registrará el corte y se cerrará la jornada. Esta acción es exclusiva del Dueño.',
+      'Cerrar jornada',
+      async () => {
+        setCerrando(true);
+        try {
+          const cerrado = await confirmarCierre(corte.claveCorte);
+          notify('Jornada cerrada', `Corte ${cerrado.folio} registrado correctamente.`, () =>
+            popThenNavigate(2, 'CutHistory')
+          );
+        } catch (e) {
+          notify('No se pudo cerrar la jornada', mensajeError(e, 'Intenta nuevamente.'));
+        } finally {
+          setCerrando(false);
+        }
+      }
+    );
 
   return (
-    <ScreenContainer title="Revisión precorte / Cierre oficial">
+    <ScreenContainer title={titulo}>
       <View style={{ marginTop: -18, gap: 10 }}>
         <Card flat style={styles.section}>
           <Text style={styles.blockTitle}>PRECORTE · REVISIÓN DEL DUEÑO</Text>
-          <Text style={styles.muted}>Resumen generado · Solo lectura</Text>
+          <Text style={styles.muted}>{corte.folio} · Resumen generado · Solo lectura</Text>
         </Card>
 
         <Card flat style={styles.section}>
           <Text style={styles.blockTitle}>BALANCE DE EFECTIVO</Text>
-          <KeyValueRow label="Efectivo esperado" value={money(expected)} valueColor={colors.green} />
-          <KeyValueRow label="Efectivo contado" value={money(counted)} />
+          <KeyValueRow label="Efectivo esperado" value={money(corte.efectivoEsperado)} valueColor={colors.green} />
+          <KeyValueRow label="Efectivo contado" value={money(corte.efectivoContado)} />
           <KeyValueRow
             label="Diferencia"
             value={`${diff > 0 ? '+' : ''}${money(diff)}`}
             valueColor={diff === 0 ? colors.green : diff < 0 ? colors.red : colors.yellow}
           />
-          <KeyValueRow label="Transferencias" value={money(mockCashDay.transfers)} valueColor={colors.yellow} />
-          <KeyValueRow label="Retiros" value={money(withdrawn)} valueColor={colors.orange} />
+          <KeyValueRow label="Transferencias" value={money(corte.transferencias)} valueColor={colors.yellow} />
+          <KeyValueRow label="Retiros" value={money(corte.totalRetirado)} valueColor={colors.orange} />
         </Card>
 
         <Card flat style={styles.section}>
           <Text style={styles.blockTitle}>CONTEO FINAL · REGISTRADO</Text>
-          {mockArticleCounts.map((a, i) => (
+          {corte.conteo.map((a) => (
             <KeyValueRow
-              key={a.name}
-              label={a.name}
-              value={`${a.system} sistema · ${physical[i]} físico`}
-              valueColor={physical[i] === a.system ? colors.green : colors.yellow}
+              key={a.claveTipoArticulo}
+              label={a.nombre}
+              value={`${a.cantidadSistema} sistema · ${a.cantidadFisica} físico`}
+              valueColor={a.diferencia === 0 ? colors.green : colors.yellow}
             />
           ))}
           <Text style={styles.muted}>Revisar diferencias sin recapturar conteo.</Text>
@@ -74,7 +133,12 @@ export function CutReviewScreen() {
           <Text style={styles.ownerText}>La revisión no realiza el cierre automáticamente.</Text>
         </View>
 
-        <PrimaryButton label="Confirmar cierre oficial" onPress={onClose} labelStyle={{ fontFamily: fonts.latoBold, fontSize: 14 }} />
+        <PrimaryButton
+          label={cerrando ? 'Cerrando…' : 'Confirmar cierre oficial'}
+          disabled={cerrando}
+          onPress={onClose}
+          labelStyle={{ fontFamily: fonts.latoBold, fontSize: 14 }}
+        />
       </View>
     </ScreenContainer>
   );

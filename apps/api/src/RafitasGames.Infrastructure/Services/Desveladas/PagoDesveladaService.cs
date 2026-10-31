@@ -150,13 +150,7 @@ public sealed class PagoDesveladaService : IPagoDesveladaService
         var pagadoDespues = pagadoAntes + solicitud.Monto;
         var anticipoCubierto = pagadoDespues >= anticipoMinimo;
         var confirmadaAhora = false;
-
-        if (anticipoCubierto && desvelada.EstadoDesvelada == EstadoPendiente)
-        {
-            desvelada.EstadoDesvelada = EstadoConfirmada;
-            confirmadaAhora = true;
-        }
-
+       
         await _context.SaveChangesAsync(cancellationToken);
         await transaccion.CommitAsync(cancellationToken);
 

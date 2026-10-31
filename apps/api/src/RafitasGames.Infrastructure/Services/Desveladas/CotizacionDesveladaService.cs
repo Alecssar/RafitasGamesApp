@@ -89,6 +89,22 @@ public sealed class CotizacionDesveladaService : ICotizacionDesveladaService
 
         // La desvelada no compromete la consola: se registra aunque hoy esté Ocupada o Apartada.
 
+
+                // Solo una desvelada Confirmada protege su consola (9 p. m. a 9 a. m.).
+        var enConflicto = await ConflictoConsolasDesvelada.ObtenerConsolasEnConflictoAsync(
+            _context, claves, fechaUtc, 0, cancellationToken);
+
+        if (enConflicto.Count > 0)
+        {
+            var numeros = consolas
+                .Where(c => enConflicto.Contains(c.ClaveConsola))
+                .Select(c => c.NumeroConsola)
+                .OrderBy(n => n);
+
+            throw new DesveladaConflictoException(
+                $"Consolas con otra desvelada confirmada en ese horario: {string.Join(", ", numeros)}.");
+        }
+
         var tiposConsola = consolas.Select(c => c.ClaveTipoConsola).Distinct().ToList();
 
         var tarifas = await _context.Tarifas
