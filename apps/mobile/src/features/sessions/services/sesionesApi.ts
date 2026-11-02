@@ -107,6 +107,7 @@ export interface MonitoreoSesionRespuestaDto {
   tiempoPausadoSegundosEstimado: number;
   tiempoEfectivoSegundos: number;
   tiempoRestanteSegundos: number | null;
+  cantidadControles: number;
 }
 
 export async function obtenerMonitoreoSesion(
@@ -294,5 +295,53 @@ export async function finalizarSesion(
     }
   );
 
+  return await procesarRespuesta(respuesta) as ConsultarSesionRespuestaDto;
+}
+export interface CotizarControlesRespuestaDto {
+  claveSesionJuego: number;
+  cantidadActual: number;
+  cantidadAgregar: number;
+  cantidadResultante: number;
+  precioUnitarioControlExtra: number;
+  importeAdicional: number;
+  importeControlesExtraTotal: number;
+}
+
+export interface AgregarControlesSolicitudDto {
+  cantidadEsperada: number;
+  cantidadAgregar: number;
+  importeAdicionalConfirmado: number;
+}
+
+export async function cotizarAgregarControles(
+  claveSesionJuego: number,
+  cantidadAgregar: number
+): Promise<CotizarControlesRespuestaDto> {
+  if (!Number.isInteger(claveSesionJuego) || claveSesionJuego <= 0 ||
+      !Number.isInteger(cantidadAgregar) || cantidadAgregar < 1 || cantidadAgregar > 5) {
+    throw new Error('Identificadores o cantidad de controles inválidos.');
+  }
+  const respuesta = await fetch(
+    `${obtenerUrlBaseApi()}/api/sesiones/${claveSesionJuego}/controles/cotizacion?cantidadAgregar=${cantidadAgregar}`,
+    { method: 'GET', headers: { Accept: 'application/json' } }
+  );
+  return await procesarRespuesta(respuesta) as CotizarControlesRespuestaDto;
+}
+
+export async function agregarControlesSesion(
+  claveSesionJuego: number,
+  solicitud: AgregarControlesSolicitudDto
+): Promise<ConsultarSesionRespuestaDto> {
+  if (!Number.isInteger(claveSesionJuego) || claveSesionJuego <= 0) {
+    throw new Error('Identificador de sesión inválido.');
+  }
+  const respuesta = await fetch(
+    `${obtenerUrlBaseApi()}/api/sesiones/${claveSesionJuego}/controles`,
+    {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(solicitud),
+    }
+  );
   return await procesarRespuesta(respuesta) as ConsultarSesionRespuestaDto;
 }

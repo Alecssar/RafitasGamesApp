@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<IPausaReanudacionSesionService, PausaReanudacionSesionService>();
         services.AddScoped<IFinalizacionSesionService, FinalizacionSesionService>();
         services.AddScoped<IMonitoreoSesionService, MonitoreoSesionService>();
+        services.AddScoped<IControlesSesionService, ControlesSesionService>();
         services.AddScoped<IJornadaService, JornadaService>();
         services.AddScoped<ICajaService, CajaService>();
         services.AddScoped<IPagoDesveladaService, PagoDesveladaService>();

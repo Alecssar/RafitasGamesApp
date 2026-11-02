@@ -16,6 +16,7 @@ public sealed class SesionesController : ControllerBase
     private readonly IPausaReanudacionSesionService _pausaReanudacionSesionService;
     private readonly IFinalizacionSesionService _finalizacionSesionService;
     private readonly IMonitoreoSesionService _monitoreoSesionService;
+    private readonly IControlesSesionService _controlesSesionService;
     public SesionesController(
         ICotizacionSesionService cotizacionService,
         IConsultaOpcionesSesionService opcionesService,
@@ -23,7 +24,8 @@ public sealed class SesionesController : ControllerBase
         IConsultaSesionService consultasSesionService,
         IPausaReanudacionSesionService pausaReanudacionSesionService,
         IFinalizacionSesionService finalizacionSesionService,
-        IMonitoreoSesionService monitoreoSesionService)
+        IMonitoreoSesionService monitoreoSesionService,
+        IControlesSesionService controlesSesionService)
     {
         _cotizacionService = cotizacionService;
         _opcionesService = opcionesService;
@@ -32,6 +34,7 @@ public sealed class SesionesController : ControllerBase
         _pausaReanudacionSesionService = pausaReanudacionSesionService;
         _finalizacionSesionService = finalizacionSesionService;
         _monitoreoSesionService = monitoreoSesionService;
+        _controlesSesionService = controlesSesionService;
     }
     [HttpPost("cotizacion")]
     [ProducesResponseType(
@@ -255,6 +258,62 @@ public sealed class SesionesController : ControllerBase
                 statusCode: StatusCodes.Status409Conflict);
         }
     }
+    [HttpGet("{claveSesionJuego:int}/controles/cotizacion")]
+    [ProducesResponseType(typeof(CotizarControlesRespuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<CotizarControlesRespuestaDto>> CotizarControles(
+        int claveSesionJuego, [FromQuery] int cantidadAgregar,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _controlesSesionService.CotizarAdicionAsync(
+                claveSesionJuego, cantidadAgregar, cancellationToken));
+        }
+        catch (ArgumentException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: 400);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: 404);
+        }
+        catch (CotizacionConflictoException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: 409);
+        }
+    }
+
+    [HttpPost("{claveSesionJuego:int}/controles")]
+    [ProducesResponseType(typeof(ConsultarSesionRespuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ConsultarSesionRespuestaDto>> AgregarControles(
+        int claveSesionJuego, [FromBody] AgregarControlesSolicitudDto solicitud,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _controlesSesionService.AgregarAsync(
+                claveSesionJuego, solicitud, cancellationToken));
+        }
+        catch (ArgumentException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: 400);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: 404);
+        }
+        catch (CotizacionConflictoException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: 409);
+        }
+    }
+
     [HttpPost("{claveSesionJuego:int}/finalizar")]
     [ProducesResponseType(
         typeof(ConsultarSesionRespuestaDto),

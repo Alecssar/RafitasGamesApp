@@ -5,10 +5,23 @@ import { InfoField } from '../../../components/Fields';
 import { ScreenContainer } from '../../../components/ScreenContainer';
 import { StatusBadge } from '../../../components/StatusBadge';
 import { colors, fonts } from '../../../constants/theme';
+import { CONTROLS_MAX } from '../../../constants/business';
+import { AgregarControlesModal } from '../components/AgregarControlesModal';
 import { useRouteParams } from '../../../navigation/NavigationContext';
 import { clock, pad2 } from '../../../utils/format';
 import { notify } from '../../../utils/alerts';
-import { cotizarCierreSesion, finalizarSesion, obtenerMonitoreoSesion, pausarSesion, reanudarSesion, type CotizarCierreSesionRespuestaDto, type MonitoreoSesionRespuestaDto } from '../services/sesionesApi';
+import {
+  agregarControlesSesion,
+  cotizarAgregarControles,
+  cotizarCierreSesion,
+  finalizarSesion,
+  obtenerMonitoreoSesion,
+  pausarSesion,
+  reanudarSesion,
+  type CotizarCierreSesionRespuestaDto,
+  type CotizarControlesRespuestaDto,
+  type MonitoreoSesionRespuestaDto,
+} from '../services/sesionesApi';
 export function SessionActiveScreen() {
 const { consoleId, claveSesionJuego } = useRouteParams('SessionActive');
 const [monitoreoApi, setMonitoreoApi] =
@@ -22,6 +35,14 @@ const [cierreCotizado, setCierreCotizado] = useState<CotizarCierreSesionRespuest
 const [efectivoTexto, setEfectivoTexto] = useState('');
 const [cierreSinConfirmar, setCierreSinConfirmar] = useState(false);
 const bloqueoCierre = useRef(false);
+const bloqueoControles = useRef(false);
+const [mostrarControles, setMostrarControles] = useState(false);
+const [cantidadAgregar, setCantidadAgregar] = useState(0);
+const [controlesAlAbrir, setControlesAlAbrir] = useState<number | null>(null);
+const [cotizandoControles, setCotizandoControles] = useState(false);
+const [errorCotizacionControles, setErrorCotizacionControles] = useState<string | null>(null);
+const [cotizacionControles, setCotizacionControles] = useState<CotizarControlesRespuestaDto | null>(null);
+const [controlesSinConfirmar, setControlesSinConfirmar] = useState(false);
 
 const efectivoNormalizado = efectivoTexto.trim().replace(',', '.');
 const montoRecibido = /^\d+(\.\d{1,2})?$/.test(efectivoNormalizado)
@@ -83,6 +104,7 @@ const alternarPausa = async () => {
     accionEnCurso ||
     consultandoCierre ||
     mostrarCobro ||
+    mostrarControles ||
     !['Activa', 'Pausada'].includes(datos.estadoSesion)
   ) {
     return;
@@ -113,7 +135,7 @@ const alternarPausa = async () => {
 const abrirCobro = async () => {
   if (!claveSesionJuego || !monitoreoApi ||
       !['Activa', 'Pausada'].includes(monitoreoApi.estadoSesion) ||
-      accionEnCurso || consultandoCierre || cierreSinConfirmar || bloqueoCierre.current) {
+      accionEnCurso || consultandoCierre || cierreSinConfirmar || mostrarControles || bloqueoCierre.current) {
     return;
   }
   bloqueoCierre.current = true;
@@ -194,6 +216,160 @@ const confirmarCobro = async () => {
   }
 };
 
+
+// El incremento se cotiza antes de modificar la sesión. No se registra un pago aquí:
+// el cargo adicional se incorporará al cierre normal de la sesión.
+
+const abrirAgregarControles = () => {
+  const datos = monitoreoApi;
+  if (!claveSesionJuego || !datos || datos.claveSesionJuego !== claveSesionJuego ||
+      errorMonitoreo || accionEnCurso || consultandoCierre || mostrarCobro ||
+      cierreSinConfirmar || controlesSinConfirmar || mostrarControles ||
+      !['Activa', 'Pausada'].includes(datos.estadoSesion) ||
+      datos.modalidad !== 'Abierto' ||
+      !Number.isInteger(datos.cantidadControles) ||
+      datos.cantidadControles >= CONTROLS_MAX) return;
+  // Igual que Desktop, el selector inicia en la cantidad actual.
+  setCantidadAgregar(0);
+  setControlesAlAbrir(datos.cantidadControles);
+  setCotizacionControles(null);
+  setErrorCotizacionControles(null);
+  setMostrarControles(true);
+};
+
+const cerrarAgregarControles = () => {
+  if (accionEnCurso || bloqueoControles.current) return;
+  setMostrarControles(false);
+  setCotizacionControles(null);
+  setErrorCotizacionControles(null);
+};
+
+const seleccionarTotalControles = (total: number) => {
+  const actuales = controlesAlAbrir;
+  if (accionEnCurso || !mostrarControles || actuales === null ||
+      monitoreoApi?.cantidadControles !== actuales ||
+      total < actuales || total > CONTROLS_MAX) return;
+  setCantidadAgregar(total - actuales);
+  // Nunca se puede confirmar una cotización de una selección anterior.
+  setCotizacionControles(null);
+  setErrorCotizacionControles(null);
+};
+
+// Cotización automática al pulsar +/-; la API es la única fuente del precio.
+// Las respuestas tardías o de una selección anterior se descartan.
+useEffect(() => {
+  const actual = monitoreoApi?.cantidadControles;
+  const estado = monitoreoApi?.estadoSesion;
+  if (!mostrarControles || !claveSesionJuego || actual === undefined ||
+      !['Activa', 'Pausada'].includes(estado ?? '') ||
+      cantidadAgregar < 1 || actual + cantidadAgregar > CONTROLS_MAX) {
+    setCotizacionControles(null);
+    setCotizandoControles(false);
+    setErrorCotizacionControles(null);
+    return;
+  }
+
+  if (actual !== controlesAlAbrir) {
+    setCotizacionControles(null);
+    setCotizandoControles(false);
+    setErrorCotizacionControles('La cantidad de controles cambió. Cierra el diálogo y vuelve a abrirlo.');
+    return;
+  }
+
+  let cancelada = false;
+  setCotizacionControles(null);
+  setCotizandoControles(true);
+  setErrorCotizacionControles(null);
+  const temporizador = setTimeout(() => {
+    void (async () => {
+      try {
+        const cotizacion = await cotizarAgregarControles(claveSesionJuego, cantidadAgregar);
+        if (cancelada) return;
+        if (cotizacion.claveSesionJuego !== claveSesionJuego ||
+            cotizacion.cantidadActual !== actual ||
+            cotizacion.cantidadAgregar !== cantidadAgregar ||
+            cotizacion.cantidadResultante !== actual + cantidadAgregar ||
+            !Number.isFinite(cotizacion.importeAdicional) ||
+            cotizacion.importeAdicional < 0) {
+          throw new Error('La sesión cambió. Cierra esta ventana y vuelve a abrirla.');
+        }
+        setCotizacionControles(cotizacion);
+      } catch (error: unknown) {
+        if (!cancelada) {
+          setCotizacionControles(null);
+          setErrorCotizacionControles(error instanceof Error
+            ? error.message : 'No se pudo obtener el precio de los controles.');
+        }
+      } finally {
+        if (!cancelada) setCotizandoControles(false);
+      }
+    })();
+  }, 180);
+  return () => {
+    cancelada = true;
+    clearTimeout(temporizador);
+  };
+}, [mostrarControles, claveSesionJuego, cantidadAgregar,
+    monitoreoApi?.cantidadControles, monitoreoApi?.estadoSesion, controlesAlAbrir]);
+
+const confirmarAgregarControles = async () => {
+  const cotizacion = cotizacionControles;
+  if (!claveSesionJuego || !cotizacion || !mostrarControles ||
+      accionEnCurso || bloqueoControles.current ||
+      monitoreoApi?.cantidadControles !== cotizacion.cantidadActual ||
+      controlesAlAbrir !== cotizacion.cantidadActual ||
+      cotizacion.cantidadAgregar !== cantidadAgregar) return;
+
+  bloqueoControles.current = true;
+  setAccionEnCurso(true);
+  try {
+    const actualizada = await agregarControlesSesion(claveSesionJuego, {
+      cantidadEsperada: cotizacion.cantidadActual,
+      cantidadAgregar: cotizacion.cantidadAgregar,
+      importeAdicionalConfirmado: cotizacion.importeAdicional,
+    });
+    if (actualizada.cantidadControles !== cotizacion.cantidadResultante)
+      throw new Error('La API no confirmó la nueva cantidad de controles.');
+    setMonitoreoApi(prev => prev
+      ? { ...prev, cantidadControles: actualizada.cantidadControles }
+      : prev);
+    setMostrarControles(false);
+    setCotizacionControles(null);
+    setControlesSinConfirmar(false);
+    notify('Controles actualizados',
+      `La sesión ahora tiene ${actualizada.cantidadControles} controles. ` +
+      `Cargo adicional: $${cotizacion.importeAdicional.toFixed(2)}, ` +
+      'incluido en el cobro final.');
+  } catch (error: unknown) {
+    // Si se perdió la respuesta, comprobamos el nuevo estado antes de repetir un POST.
+    try {
+      const actual = await obtenerMonitoreoSesion(claveSesionJuego);
+      setMonitoreoApi(actual);
+      setMostrarControles(false);
+      setCotizacionControles(null);
+      if (actual.cantidadControles === cotizacion.cantidadResultante) {
+        setControlesSinConfirmar(false);
+        notify('Controles actualizados',
+          `Se confirmó que la sesión tiene ${actual.cantidadControles} controles. ` +
+          `Cargo adicional: $${cotizacion.importeAdicional.toFixed(2)}.`);
+      } else {
+        notify('No se agregaron los controles',
+          (error instanceof Error ? error.message : 'No fue posible actualizar.') +
+          ' Consulta nuevamente el estado antes de volver a intentarlo.');
+      }
+    } catch {
+      setMostrarControles(false);
+      setCotizacionControles(null);
+      setControlesSinConfirmar(true);
+      notify('Operación pendiente de verificar',
+        'No repitas la operación. Verifica la cantidad de controles en la sesión antes de volver a intentarlo.');
+    }
+  } finally {
+    bloqueoControles.current = false;
+    setAccionEnCurso(false);
+  }
+};
+
 if (!claveSesionJuego) {
   return (
     <ScreenContainer title="Detalle de sesión activa">
@@ -249,7 +425,7 @@ if (claveSesionJuego) {
     />
     <InfoField
     label="Controles"
-    value="Dato no disponible"
+    value={`${datos.cantidadControles} de ${CONTROLS_MAX}`}
     />
     <InfoField
     label="Pago"
@@ -277,6 +453,7 @@ if (claveSesionJuego) {
       accionEnCurso ||
       consultandoCierre ||
       mostrarCobro ||
+      mostrarControles ||
       !['Activa', 'Pausada'].includes(datos.estadoSesion)
     }
   />
@@ -284,8 +461,14 @@ if (claveSesionJuego) {
     <ActionButton
       grow
       label="Agregar controles"
-      onPress={() => {}}
-      disabled
+      onPress={abrirAgregarControles}
+      disabled={
+        !datos || !!errorMonitoreo || accionEnCurso || consultandoCierre ||
+        mostrarCobro || mostrarControles || controlesSinConfirmar ||
+        cierreSinConfirmar || datos.modalidad !== 'Abierto' ||
+        !['Activa', 'Pausada'].includes(datos.estadoSesion) ||
+        datos.cantidadControles >= CONTROLS_MAX
+      }
     />
     <ActionButton
       grow
@@ -308,11 +491,27 @@ if (claveSesionJuego) {
       onPress={() => void abrirCobro()}
       disabled={
         !datos || !!errorMonitoreo || accionEnCurso || consultandoCierre ||
-        cierreSinConfirmar || !['Activa', 'Pausada'].includes(datos.estadoSesion)
+        cierreSinConfirmar || mostrarControles || !['Activa', 'Pausada'].includes(datos.estadoSesion)
       }
     />
   </View>
 </Card>
+
+<AgregarControlesModal
+  visible={mostrarControles}
+  claveConsola={datos?.claveConsola ?? 0}
+  controlesActuales={controlesAlAbrir ?? 0}
+  controlesSeleccionados={(controlesAlAbrir ?? 0) + cantidadAgregar}
+  cotizacion={cotizacionControles}
+  cotizando={cotizandoControles}
+  errorCotizacion={errorCotizacionControles}
+  guardando={accionEnCurso}
+  sesionModificable={!!datos && ['Activa', 'Pausada'].includes(datos.estadoSesion) &&
+    datos.cantidadControles === controlesAlAbrir}
+  onCambiarTotal={seleccionarTotalControles}
+  onGuardar={() => void confirmarAgregarControles()}
+  onCancelar={cerrarAgregarControles}
+/>
       <Modal
         transparent
         animationType="fade"
