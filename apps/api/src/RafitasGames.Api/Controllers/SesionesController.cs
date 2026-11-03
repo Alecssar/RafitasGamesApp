@@ -1,4 +1,4 @@
-﻿//SesionesController.cs
+//SesionesController.cs
 
 using Microsoft.AspNetCore.Mvc;
 using RafitasGames.Application.Features.Sesiones.Dtos;
@@ -17,6 +17,7 @@ public sealed class SesionesController : ControllerBase
     private readonly IFinalizacionSesionService _finalizacionSesionService;
     private readonly IMonitoreoSesionService _monitoreoSesionService;
     private readonly IControlesSesionService _controlesSesionService;
+    private readonly ICambioConsolaSesionService _cambioConsolaService;
     public SesionesController(
         ICotizacionSesionService cotizacionService,
         IConsultaOpcionesSesionService opcionesService,
@@ -25,7 +26,8 @@ public sealed class SesionesController : ControllerBase
         IPausaReanudacionSesionService pausaReanudacionSesionService,
         IFinalizacionSesionService finalizacionSesionService,
         IMonitoreoSesionService monitoreoSesionService,
-        IControlesSesionService controlesSesionService)
+        IControlesSesionService controlesSesionService,
+        ICambioConsolaSesionService cambioConsolaService)
     {
         _cotizacionService = cotizacionService;
         _opcionesService = opcionesService;
@@ -35,7 +37,40 @@ public sealed class SesionesController : ControllerBase
         _finalizacionSesionService = finalizacionSesionService;
         _monitoreoSesionService = monitoreoSesionService;
         _controlesSesionService = controlesSesionService;
+        _cambioConsolaService = cambioConsolaService;
     }
+    // La lista es informativa. La operación POST repite todas las validaciones en PostgreSQL.
+    [HttpGet("{claveSesionJuego:int}/cambio-consola/opciones")]
+    [ProducesResponseType(typeof(OpcionesCambioConsolaRespuestaDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<OpcionesCambioConsolaRespuestaDto>> OpcionesCambioConsola(
+        int claveSesionJuego, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _cambioConsolaService.ConsultarOpcionesAsync(
+                claveSesionJuego, cancellationToken));
+        }
+        catch (ArgumentException ex) { return Problem(detail: ex.Message, statusCode: 400); }
+        catch (KeyNotFoundException ex) { return Problem(detail: ex.Message, statusCode: 404); }
+        catch (CotizacionConflictoException ex) { return Problem(detail: ex.Message, statusCode: 409); }
+    }
+
+    [HttpPost("{claveSesionJuego:int}/cambiar-consola")]
+    [ProducesResponseType(typeof(ConsultarSesionRespuestaDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ConsultarSesionRespuestaDto>> CambiarConsola(
+        int claveSesionJuego, [FromBody] CambiarConsolaSolicitudDto solicitud,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _cambioConsolaService.CambiarAsync(
+                claveSesionJuego, solicitud, cancellationToken));
+        }
+        catch (ArgumentException ex) { return Problem(detail: ex.Message, statusCode: 400); }
+        catch (KeyNotFoundException ex) { return Problem(detail: ex.Message, statusCode: 404); }
+        catch (CotizacionConflictoException ex) { return Problem(detail: ex.Message, statusCode: 409); }
+    }
+
     [HttpPost("cotizacion")]
     [ProducesResponseType(
         typeof(CotizarSesionRespuestaDto),

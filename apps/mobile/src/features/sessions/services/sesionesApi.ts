@@ -345,3 +345,60 @@ export async function agregarControlesSesion(
   );
   return await procesarRespuesta(respuesta) as ConsultarSesionRespuestaDto;
 }
+
+
+// Opciones de cambio originadas en la BD; no son el catálogo de ejemplo de Desktop.
+export interface ConsolaDestinoCambioDto {
+  claveConsola: number;
+  numeroConsola: number;
+  tipoConsola: string;
+  serie: string;
+  compatible: boolean;
+}
+
+export interface OpcionesCambioConsolaRespuestaDto {
+  claveSesionJuego: number;
+  claveConsolaActual: number;
+  numeroConsolaActual: number;
+  serieActual: string;
+  consolasDisponibles: ConsolaDestinoCambioDto[];
+}
+
+export async function obtenerOpcionesCambioConsola(
+  claveSesionJuego: number
+): Promise<OpcionesCambioConsolaRespuestaDto> {
+  if (!Number.isInteger(claveSesionJuego) || claveSesionJuego <= 0) {
+    throw new Error('Identificador de sesión inválido.');
+  }
+  const respuesta = await fetch(
+    `${obtenerUrlBaseApi()}/api/sesiones/${claveSesionJuego}/cambio-consola/opciones`,
+    { method: 'GET', headers: { Accept: 'application/json' } }
+  );
+  const datos = await procesarRespuesta(respuesta);
+  if (!datos || typeof datos !== 'object' || Array.isArray(datos) ||
+      !Array.isArray((datos as Partial<OpcionesCambioConsolaRespuestaDto>).consolasDisponibles)) {
+    throw new Error('Respuesta de destinos de consola inválida.');
+  }
+  return datos as OpcionesCambioConsolaRespuestaDto;
+}
+
+export async function cambiarConsolaSesion(
+  claveSesionJuego: number,
+  claveConsolaOrigenEsperada: number,
+  claveConsolaDestino: number
+): Promise<ConsultarSesionRespuestaDto> {
+  if (![claveSesionJuego, claveConsolaOrigenEsperada, claveConsolaDestino]
+      .every(n => Number.isInteger(n) && n > 0) ||
+      claveConsolaOrigenEsperada === claveConsolaDestino) {
+    throw new Error('Identificadores de consola inválidos.');
+  }
+  const respuesta = await fetch(
+    `${obtenerUrlBaseApi()}/api/sesiones/${claveSesionJuego}/cambiar-consola`,
+    {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ claveConsolaOrigenEsperada, claveConsolaDestino }),
+    }
+  );
+  return await procesarRespuesta(respuesta) as ConsultarSesionRespuestaDto;
+}

@@ -7,11 +7,14 @@ import { StatusBadge } from '../../../components/StatusBadge';
 import { colors, fonts } from '../../../constants/theme';
 import { CONTROLS_MAX } from '../../../constants/business';
 import { AgregarControlesModal } from '../components/AgregarControlesModal';
+import { CambiarConsolaModal } from '../components/CambiarConsolaModal';
 import { useRouteParams } from '../../../navigation/NavigationContext';
 import { clock, pad2 } from '../../../utils/format';
 import { notify } from '../../../utils/alerts';
 import {
   agregarControlesSesion,
+  cambiarConsolaSesion,
+  obtenerOpcionesCambioConsola,
   cotizarAgregarControles,
   cotizarCierreSesion,
   finalizarSesion,
@@ -21,6 +24,7 @@ import {
   type CotizarCierreSesionRespuestaDto,
   type CotizarControlesRespuestaDto,
   type MonitoreoSesionRespuestaDto,
+  type OpcionesCambioConsolaRespuestaDto,
 } from '../services/sesionesApi';
 export function SessionActiveScreen() {
 const { consoleId, claveSesionJuego } = useRouteParams('SessionActive');
@@ -36,6 +40,14 @@ const [efectivoTexto, setEfectivoTexto] = useState('');
 const [cierreSinConfirmar, setCierreSinConfirmar] = useState(false);
 const bloqueoCierre = useRef(false);
 const bloqueoControles = useRef(false);
+const bloqueoCambio = useRef(false);
+const [mostrarCambio, setMostrarCambio] = useState(false);
+const [opcionesCambio, setOpcionesCambio] = useState<OpcionesCambioConsolaRespuestaDto | null>(null);
+const [cargandoCambio, setCargandoCambio] = useState(false);
+const [errorCambio, setErrorCambio] = useState<string | null>(null);
+const [destinoCambio, setDestinoCambio] = useState<number | null>(null);
+const [cambioSinConfirmar, setCambioSinConfirmar] = useState(false);
+const aperturaCambioId = useRef(0);
 const [mostrarControles, setMostrarControles] = useState(false);
 const [cantidadAgregar, setCantidadAgregar] = useState(0);
 const [controlesAlAbrir, setControlesAlAbrir] = useState<number | null>(null);
@@ -105,6 +117,8 @@ const alternarPausa = async () => {
     consultandoCierre ||
     mostrarCobro ||
     mostrarControles ||
+    mostrarCambio ||
+    cambioSinConfirmar ||
     !['Activa', 'Pausada'].includes(datos.estadoSesion)
   ) {
     return;
@@ -135,7 +149,7 @@ const alternarPausa = async () => {
 const abrirCobro = async () => {
   if (!claveSesionJuego || !monitoreoApi ||
       !['Activa', 'Pausada'].includes(monitoreoApi.estadoSesion) ||
-      accionEnCurso || consultandoCierre || cierreSinConfirmar || mostrarControles || bloqueoCierre.current) {
+      accionEnCurso || consultandoCierre || cierreSinConfirmar || mostrarControles || mostrarCambio || cambioSinConfirmar || bloqueoCierre.current) {
     return;
   }
   bloqueoCierre.current = true;
@@ -224,7 +238,7 @@ const abrirAgregarControles = () => {
   const datos = monitoreoApi;
   if (!claveSesionJuego || !datos || datos.claveSesionJuego !== claveSesionJuego ||
       errorMonitoreo || accionEnCurso || consultandoCierre || mostrarCobro ||
-      cierreSinConfirmar || controlesSinConfirmar || mostrarControles ||
+      cierreSinConfirmar || controlesSinConfirmar || mostrarControles || mostrarCambio || cambioSinConfirmar ||
       !['Activa', 'Pausada'].includes(datos.estadoSesion) ||
       datos.modalidad !== 'Abierto' ||
       !Number.isInteger(datos.cantidadControles) ||
@@ -370,6 +384,104 @@ const confirmarAgregarControles = async () => {
   }
 };
 
+// Cambio de consola: consulta del servidor y mutación transaccional; no reinicia M-06.
+const abrirCambioConsola = async () => {
+  const datos = monitoreoApi;
+  if (!claveSesionJuego || !datos || datos.claveSesionJuego !== claveSesionJuego ||
+      errorMonitoreo || accionEnCurso || consultandoCierre || mostrarCobro ||
+      mostrarControles || mostrarCambio || cierreSinConfirmar ||
+      controlesSinConfirmar || cambioSinConfirmar || bloqueoCambio.current ||
+      !['Activa', 'Pausada'].includes(datos.estadoSesion)) return;
+
+  const idApertura = ++aperturaCambioId.current;
+  setOpcionesCambio(null);
+  setDestinoCambio(null);
+  setErrorCambio(null);
+  setCargandoCambio(true);
+  setMostrarCambio(true);
+  try {
+    const opciones = await obtenerOpcionesCambioConsola(claveSesionJuego);
+    if (idApertura !== aperturaCambioId.current) return;
+    if (opciones.claveSesionJuego !== claveSesionJuego ||
+        opciones.claveConsolaActual !== datos.claveConsola) {
+      throw new Error('La sesión cambió de consola. Cierra y vuelve a abrir esta ventana.');
+    }
+    setOpcionesCambio(opciones);
+  } catch (error: unknown) {
+    if (idApertura === aperturaCambioId.current) {
+      setErrorCambio(error instanceof Error ? error.message : 'No se pudieron consultar las consolas.');
+    }
+  } finally {
+    if (idApertura === aperturaCambioId.current) setCargandoCambio(false);
+  }
+};
+
+const cerrarCambioConsola = () => {
+  if (accionEnCurso || bloqueoCambio.current) return;
+  aperturaCambioId.current += 1;
+  setMostrarCambio(false);
+  setDestinoCambio(null);
+  setOpcionesCambio(null);
+  setErrorCambio(null);
+};
+
+const confirmarCambioConsola = async () => {
+  const opciones = opcionesCambio;
+  const destino = opciones?.consolasDisponibles.find(c =>
+    c.claveConsola === destinoCambio && c.compatible);
+  if (!claveSesionJuego || !mostrarCambio || !opciones || !destino ||
+      bloqueoCambio.current || accionEnCurso || cargandoCambio ||
+      monitoreoApi?.claveConsola !== opciones.claveConsolaActual) return;
+
+  bloqueoCambio.current = true;
+  setAccionEnCurso(true);
+  try {
+    const actualizado = await cambiarConsolaSesion(
+      claveSesionJuego, opciones.claveConsolaActual, destino.claveConsola);
+    if (actualizado.claveConsola !== destino.claveConsola) {
+      throw new Error('La API no confirmó el destino de la sesión.');
+    }
+    setMonitoreoApi(prev => prev ? { ...prev, claveConsola: actualizado.claveConsola } : prev);
+    setMostrarCambio(false);
+    setOpcionesCambio(null);
+    setDestinoCambio(null);
+    setCambioSinConfirmar(false);
+    notify('Consola actualizada',
+      `La sesión continúa en Consola ${String(destino.numeroConsola).padStart(2, '0')}. ` +
+      'Se conservó el tiempo transcurrido y la tarifa original.');
+    try {
+      setMonitoreoApi(await obtenerMonitoreoSesion(claveSesionJuego));
+      setErrorMonitoreo(null);
+    } catch { /* El siguiente sondeo actualizará el monitoreo. */ }
+  } catch (error: unknown) {
+    // La respuesta perdida no implica que se haya abortado el cambio en PostgreSQL.
+    try {
+      const actual = await obtenerMonitoreoSesion(claveSesionJuego);
+      setMonitoreoApi(actual);
+      setErrorMonitoreo(null);
+      setMostrarCambio(false);
+      setOpcionesCambio(null);
+      if (actual.claveConsola === destino.claveConsola) {
+        setCambioSinConfirmar(false);
+        notify('Cambio confirmado', 'La API confirmó la consola de destino.');
+      } else {
+        notify('No se confirmó el cambio',
+          (error instanceof Error ? error.message : 'Error al cambiar de consola.') +
+          ' Vuelve a consultar los destinos antes de otro intento.');
+      }
+    } catch {
+      setMostrarCambio(false);
+      setOpcionesCambio(null);
+      setCambioSinConfirmar(true);
+      notify('Resultado pendiente de verificar',
+        'No repitas el cambio. Revisa la consola asociada en M-06 o en la API.');
+    }
+  } finally {
+    bloqueoCambio.current = false;
+    setAccionEnCurso(false);
+  }
+};
+
 if (!claveSesionJuego) {
   return (
     <ScreenContainer title="Detalle de sesión activa">
@@ -453,7 +565,7 @@ if (claveSesionJuego) {
       accionEnCurso ||
       consultandoCierre ||
       mostrarCobro ||
-      mostrarControles ||
+      mostrarControles || mostrarCambio || cambioSinConfirmar ||
       !['Activa', 'Pausada'].includes(datos.estadoSesion)
     }
   />
@@ -464,7 +576,7 @@ if (claveSesionJuego) {
       onPress={abrirAgregarControles}
       disabled={
         !datos || !!errorMonitoreo || accionEnCurso || consultandoCierre ||
-        mostrarCobro || mostrarControles || controlesSinConfirmar ||
+        mostrarCobro || mostrarControles || mostrarCambio || cambioSinConfirmar || controlesSinConfirmar ||
         cierreSinConfirmar || datos.modalidad !== 'Abierto' ||
         !['Activa', 'Pausada'].includes(datos.estadoSesion) ||
         datos.cantidadControles >= CONTROLS_MAX
@@ -481,8 +593,13 @@ if (claveSesionJuego) {
     <ActionButton
       grow
       label="Cambiar consola"
-      onPress={() => {}}
-      disabled
+      onPress={() => { void abrirCambioConsola(); }}
+      disabled={
+        !datos || !!errorMonitoreo || accionEnCurso || consultandoCierre ||
+        mostrarCobro || mostrarControles || mostrarCambio || cierreSinConfirmar ||
+        controlesSinConfirmar || cambioSinConfirmar ||
+        !['Activa', 'Pausada'].includes(datos.estadoSesion)
+      }
     />
     <ActionButton
       grow
@@ -491,11 +608,24 @@ if (claveSesionJuego) {
       onPress={() => void abrirCobro()}
       disabled={
         !datos || !!errorMonitoreo || accionEnCurso || consultandoCierre ||
-        cierreSinConfirmar || mostrarControles || !['Activa', 'Pausada'].includes(datos.estadoSesion)
+        cierreSinConfirmar || mostrarControles || mostrarCambio || cambioSinConfirmar || !['Activa', 'Pausada'].includes(datos.estadoSesion)
       }
     />
   </View>
 </Card>
+
+<CambiarConsolaModal
+  visible={mostrarCambio}
+  opciones={opcionesCambio}
+  cargando={cargandoCambio}
+  guardando={accionEnCurso}
+  error={errorCambio}
+  seleccionada={destinoCambio}
+  consolaActualReal={datos?.claveConsola ?? null}
+  onSeleccionar={setDestinoCambio}
+  onConfirmar={() => void confirmarCambioConsola()}
+  onCancelar={cerrarCambioConsola}
+/>
 
 <AgregarControlesModal
   visible={mostrarControles}

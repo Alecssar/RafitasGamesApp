@@ -1,4 +1,4 @@
-﻿//DependencyInjection
+//DependencyInjection
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<IFinalizacionSesionService, FinalizacionSesionService>();
         services.AddScoped<IMonitoreoSesionService, MonitoreoSesionService>();
         services.AddScoped<IControlesSesionService, ControlesSesionService>();
+        services.AddScoped<ICambioConsolaSesionService, CambioConsolaSesionService>();
         services.AddScoped<IJornadaService, JornadaService>();
         services.AddScoped<ICajaService, CajaService>();
         services.AddScoped<IPagoDesveladaService, PagoDesveladaService>();
