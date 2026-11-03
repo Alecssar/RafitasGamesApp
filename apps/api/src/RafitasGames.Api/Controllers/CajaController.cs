@@ -66,6 +66,28 @@ public sealed class CajaController : ControllerBase
         }
     }
 
+    [HttpGet("movimientos")]
+    [ProducesResponseType(
+        typeof(IReadOnlyList<MovimientoCajaDto>),
+        StatusCodes.Status200OK)]
+    [ProducesResponseType(
+        typeof(ProblemDetails),
+        StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<IReadOnlyList<MovimientoCajaDto>>> ObtenerMovimientos(
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _cajaService.ObtenerMovimientosAsync(cancellationToken));
+        }
+        catch (JornadaConflictoException ex)
+        {
+            return Problem(
+                detail: ex.Message,
+                statusCode: StatusCodes.Status409Conflict);
+        }
+    }
+
     [HttpPost("retiros")]
     [ProducesResponseType(
         typeof(RetiroDto),

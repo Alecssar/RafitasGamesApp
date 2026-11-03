@@ -10,6 +10,10 @@ public interface ICajaService
     Task<IReadOnlyList<RetiroDto>> ObtenerRetirosAsync(
         CancellationToken cancellationToken = default);
 
+    // Cobros, transferencias y retiros de la jornada abierta.
+    Task<IReadOnlyList<MovimientoCajaDto>> ObtenerMovimientosAsync(
+        CancellationToken cancellationToken = default);
+
     Task<RetiroDto> RegistrarRetiroAsync(
         RegistrarRetiroSolicitudDto solicitud,
         CancellationToken cancellationToken = default);
