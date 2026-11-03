@@ -37,6 +37,80 @@ export interface DesveladaDetalleApi {
   total: number;
   pagado: number;
   saldo: number;
+  anticipoMinimo: number;
+  anticipoCubierto: boolean;
   consolas: DesveladaConsolaApi[];
   pagos: DesveladaPagoApi[];
+}
+
+export interface DesveladaConsolaSolicitudApi {
+  claveConsola: number;
+  cantidadPersonas: number;
+}
+
+export interface CotizarDesveladaSolicitudApi {
+  fechaHoraProgramada: string; // ISO UTC, con "Z": new Date(...).toISOString()
+  consolas: DesveladaConsolaSolicitudApi[];
+}
+
+export interface RegistrarDesveladaSolicitudApi extends CotizarDesveladaSolicitudApi {
+  nombreCliente: string;
+  telefonoCliente: string;
+}
+
+export interface CotizarDesveladaConsolaApi {
+  claveConsola: number;
+  numeroConsola: number;
+  tipoConsola: string;
+  cantidadPersonas: number;
+  claveTarifa: number;
+  precioPorPersona: number;
+  subtotal: number;
+}
+
+export interface CotizarDesveladaRespuestaApi {
+  fechaHoraProgramada: string;
+  consolas: CotizarDesveladaConsolaApi[];
+  totalPersonas: number;
+  total: number;
+  porcentajeAnticipo: number;
+  anticipoMinimo: number;
+}
+
+export interface RegistrarDesveladaRespuestaApi {
+  claveDesvelada: number;
+  estadoDesvelada: string;
+  fechaHoraProgramada: string;
+  totalConsolas: number;
+  totalPersonas: number;
+  total: number;
+  anticipoMinimo: number;
+  pagado: number;
+  saldo: number;
+}
+
+export interface RegistrarPagoDesveladaSolicitudApi {
+  monto: number;
+  metodoPago: 'Efectivo' | 'Transferencia';
+}
+
+export interface RegistrarPagoDesveladaRespuestaApi {
+  clavePago: number;
+  claveDesvelada: number;
+  estadoDesvelada: string;
+  total: number;
+  anticipoMinimo: number;
+  pagado: number;
+  saldo: number;
+  anticipoCubierto: boolean;
+  confirmadaEnEstePago: boolean;
+}
+
+export interface ConfirmarDesveladaRespuestaApi {
+  claveDesvelada: number;
+  estadoDesvelada: string;
+  total: number;
+  anticipoMinimo: number;
+  pagado: number;
+  saldo: number;
 }

@@ -123,6 +123,7 @@ public sealed class DesveladaConsultaService : IDesveladaConsultaService
 
         var total = consolas.Sum(c => c.Subtotal);
         var pagado = pagos.Sum(p => p.MontoPagado);
+        var anticipoMinimo = Math.Ceiling(total * CotizacionDesveladaService.PorcentajeAnticipo);
 
         return new DesveladaDetalleDto(
             desvelada.ClaveDesvelada,
@@ -133,6 +134,8 @@ public sealed class DesveladaConsultaService : IDesveladaConsultaService
             total,
             pagado,
             Math.Max(0m, total - pagado),
+            anticipoMinimo,
+            pagado >= anticipoMinimo,
             consolas,
             pagos);
     }
