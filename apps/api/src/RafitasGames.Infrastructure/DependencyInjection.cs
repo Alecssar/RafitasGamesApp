@@ -13,6 +13,14 @@ using RafitasGames.Application.Features.Jornadas.Interfaces;
 using RafitasGames.Infrastructure.Services.Jornadas;
 using RafitasGames.Application.Features.Caja.Interfaces;
 using RafitasGames.Infrastructure.Services.Caja;
+using RafitasGames.Application.Features.Apartados.Interfaces;
+using RafitasGames.Infrastructure.Services.Apartados;
+using RafitasGames.Application.Features.Transferencias.Interfaces;
+using RafitasGames.Infrastructure.Services.Transferencias;
+using RafitasGames.Application.Features.Tarifas.Interfaces;
+using RafitasGames.Infrastructure.Services.Tarifas;
+using RafitasGames.Application.Features.Seguridad.Interfaces;
+using RafitasGames.Infrastructure.Services.Seguridad;
 namespace RafitasGames.Infrastructure;
 
 public static class DependencyInjection
@@ -42,6 +50,10 @@ public static class DependencyInjection
         services.AddScoped<ICajaService, CajaService>();
         services.AddScoped<IPagoDesveladaService, PagoDesveladaService>();
         services.AddScoped<ICorteService, CorteService>();
+        services.AddScoped<IApartadoService, ApartadoService>();
+        services.AddScoped<ITransferenciaService, TransferenciaService>();
+        services.AddScoped<ITarifaService, TarifaService>();
+        services.AddScoped<ISeguridadService, SeguridadService>();
         return services;
     }
 }
