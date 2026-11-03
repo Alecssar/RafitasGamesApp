@@ -82,6 +82,8 @@ function leerDetalle(valor: unknown): DesveladaDetalleApi {
     !esNumero(d.total) ||
     !esNumero(d.pagado) ||
     !esNumero(d.saldo) ||
+    !esNumero(d.anticipoMinimo) ||
+    typeof d.anticipoCubierto !== 'boolean' ||
     !Array.isArray(d.consolas) ||
     !Array.isArray(d.pagos)
   ) {
@@ -96,6 +98,8 @@ function leerDetalle(valor: unknown): DesveladaDetalleApi {
     total: d.total,
     pagado: d.pagado,
     saldo: d.saldo,
+    anticipoMinimo: d.anticipoMinimo,
+    anticipoCubierto: d.anticipoCubierto,
     consolas: d.consolas.map(leerConsola),
     pagos: d.pagos.map(leerPago),
   };

@@ -7,10 +7,12 @@ import { Card } from '../../../components/Card';
 import { KeyValueRow } from '../../../components/Fields';
 import { ScreenContainer } from '../../../components/ScreenContainer';
 import { colors, fonts } from '../../../constants/theme';
-import { useRouteParams } from '../../../navigation/NavigationContext';
+import { useNavigation, useRouteParams } from '../../../navigation/NavigationContext';
 import type { DesveladaDetalleApi } from '../../../types/desvelada';
+import { notify } from '../../../utils/alerts';
 import { money } from '../../../utils/format';
 import { formatearFechaHora, obtenerDesveladaPorClave } from '../services/desveladasApi';
+import { confirmarDesvelada } from '../services/desveladasEscrituraApi';
 
 function resumenConsolas(d: DesveladaDetalleApi): string {
   const personas = d.consolas.reduce((suma, c) => suma + c.cantidadPersonas, 0);
@@ -20,14 +22,22 @@ function resumenConsolas(d: DesveladaDetalleApi): string {
   return `${personas} personas · ${d.consolas.length} consolas`;
 }
 
+function etiquetaPago(indice: number, cantidad: number, saldo: number): string {
+  if (indice === 0) return 'Anticipo';
+  if (saldo <= 0 && indice === cantidad - 1) return 'Pago restante';
+  return 'Pago';
+}
+
 export function OvernightDetailScreen() {
   const { id } = useRouteParams('OvernightDetail');
+  const { navigate } = useNavigation();
   const clave = Number(id);
 
   // undefined = cargando · null = no existe
   const [d, setD] = useState<DesveladaDetalleApi | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
+  const [confirmando, setConfirmando] = useState(false);
 
   useEffect(() => {
     const control = new AbortController();
@@ -75,31 +85,48 @@ export function OvernightDetailScreen() {
     );
   }
 
+  const folio = `DV-${String(d.claveDesvelada).padStart(4, '0')}`;
+  const pendiente = d.estadoDesvelada === 'Pendiente';
   const pagadaCompleta = d.saldo <= 0;
   const porcentaje = d.total > 0 ? Math.round((d.pagado / d.total) * 100) : 0;
+  const falta = Math.max(0, d.anticipoMinimo - d.pagado);
+
+  const nota = pagadaCompleta
+    ? 'Completamente pagada'
+    : d.anticipoCubierto
+      ? `Anticipo registrado (${porcentaje} %)`
+      : d.pagado > 0
+        ? `Anticipo incompleto: faltan ${money(falta)}`
+        : 'Sin pagos registrados';
+  const colorNota = pagadaCompleta ? colors.green : colors.yellow;
+
+  const irAPagar = () => navigate('RegisterPayment', { overnightId: String(d.claveDesvelada) });
+
+  const onConfirmar = async () => {
+    if (confirmando) return;
+    setConfirmando(true);
+    try {
+      await confirmarDesvelada(d.claveDesvelada);
+      setConfirmando(false);
+      notify('Desvelada confirmada', 'La consola asignada queda protegida desde la hora de inicio.');
+      setIntento((n) => n + 1);
+    } catch (e) {
+      setConfirmando(false);
+      notify('No se pudo confirmar', e instanceof Error ? e.message : 'Error desconocido.');
+    }
+  };
 
   return (
     <ScreenContainer title="Detalle de desvelada">
       <Card flat style={styles.head}>
         <Text style={styles.folio}>
-          Desvelada #{d.claveDesvelada} · {d.estadoDesvelada}
+          {folio} · {d.estadoDesvelada}
         </Text>
-        <Text style={styles.sub}>Cliente: {d.nombreCliente}</Text>
         <Text style={styles.sub}>
           {resumenConsolas(d)} · {formatearFechaHora(d.fechaHoraProgramada)}
         </Text>
+        <Text style={styles.sub}>Cliente: {d.nombreCliente}</Text>
         <Text style={styles.total}>Importe total: {money(d.total)}</Text>
-      </Card>
-
-      <Card flat style={styles.section}>
-        <Text style={styles.sectionTitle}>CONSOLAS</Text>
-        {d.consolas.map((c) => (
-          <KeyValueRow
-            key={c.claveConsola}
-            label={`Consola ${c.numeroConsola}`}
-            value={`${c.tipoConsola} · ${c.cantidadPersonas} pers. · ${money(c.subtotal)}`}
-          />
-        ))}
       </Card>
 
       <Card flat style={styles.section}>
@@ -110,23 +137,17 @@ export function OvernightDetailScreen() {
           value={money(Math.max(0, d.saldo))}
           valueColor={pagadaCompleta ? colors.green : colors.yellow}
         />
-        <Text style={[styles.note, { color: pagadaCompleta ? colors.green : colors.yellow }]}>
-          {pagadaCompleta
-            ? 'Completamente pagada'
-            : d.pagado > 0
-              ? `Pagado ${porcentaje} % del total`
-              : 'Sin pagos registrados'}
-        </Text>
+        <Text style={[styles.note, { color: colorNota }]}>{nota}</Text>
       </Card>
 
       <Card flat style={styles.section}>
         <Text style={styles.sectionTitle}>HISTORIAL</Text>
-        {d.pagos.map((p) => (
+        {d.pagos.map((p, i) => (
           <KeyValueRow
             key={p.clavePago}
-            label={formatearFechaHora(p.fechaHoraPago)}
+            label={etiquetaPago(i, d.pagos.length, d.saldo)}
             value={`${money(p.montoPagado)} · ${p.metodoPago}${
-              p.estadoVerificacionTransferencia ? ` · ${p.estadoVerificacionTransferencia}` : ''
+              p.estadoVerificacionTransferencia ? ` · Verificación: ${p.estadoVerificacionTransferencia}` : ''
             }`}
             valueColor={colors.green}
           />
@@ -138,14 +159,26 @@ export function OvernightDetailScreen() {
 
       <Card flat style={styles.section}>
         <Text style={styles.actionTitle}>Acción disponible</Text>
+
+        {pendiente && d.anticipoCubierto ? (
+          <PrimaryButton
+            label={confirmando ? 'Confirmando…' : 'Confirmar desvelada'}
+            height={48}
+            onPress={onConfirmar}
+          />
+        ) : null}
+
         {pagadaCompleta ? (
           <View style={styles.paidBox}>
             <Feather name="check" size={20} color={colors.green} />
             <Text style={styles.paidText}>Sin saldo pendiente</Text>
           </View>
         ) : (
-          // TODO: aquí va el botón "Solicitar pago restante" cuando exista el endpoint de pagos.
-          <Text style={styles.sub}>El registro de pagos se habilitará al conectar el endpoint de pagos.</Text>
+          <PrimaryButton
+            label={pendiente && !d.anticipoCubierto ? 'Registrar anticipo' : 'Solicitar pago restante'}
+            height={48}
+            onPress={irAPagar}
+          />
         )}
         <Text style={styles.foot}>Reprogramación: solo Dueño y según requisitos.</Text>
       </Card>

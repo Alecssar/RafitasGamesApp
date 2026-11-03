@@ -1,67 +1,65 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { PrimaryButton } from '../../../components/Buttons';
 import { Card } from '../../../components/Card';
+import { KeyValueRow } from '../../../components/Fields';
 import { ScreenContainer } from '../../../components/ScreenContainer';
 import { colors, fonts } from '../../../constants/theme';
 import { useNavigation, useRouteParams } from '../../../navigation/NavigationContext';
+import type { DesveladaDetalleApi } from '../../../types/desvelada';
 import { notify } from '../../../utils/alerts';
 import { money } from '../../../utils/format';
-import { Cargando, ErrorCarga } from '../../cash/components/EstadoCarga';
-import {
-  leerMonto,
-  mensajeError,
-  obtenerResumenPagoDesvelada,
-  registrarPagoDesvelada,
-  type MetodoPago,
-  type ResumenPagoDesveladaDto,
-} from '../../cash/services/cajaApi';
+import { obtenerDesveladaPorClave } from '../../overnights/services/desveladasApi';
+import { registrarPagoDesvelada } from '../../overnights/services/desveladasEscrituraApi';
 
-/**
- * M-07 · Registrar pago de desvelada (conectado a la API de Caja).
- * La variante se decide sola:
- *  A) Pago total · sin anticipo   → no hay pagos y el monto cubre el total
- *  B) Anticipo inicial · 30 % mín → no hay pagos y el monto es parcial
- *  C) Pago restante                → ya existe un anticipo
- */
+type Metodo = 'Efectivo' | 'Transferencia';
+
+/** Solo dígitos y un punto, con máximo 2 decimales. */
+function limpiarMonto(valor: string): string {
+  const limpio = valor.replace(/[^\d.]/g, '');
+  const [entero, ...decimales] = limpio.split('.');
+  return decimales.length ? `${entero}.${decimales.join('').slice(0, 2)}` : entero;
+}
+
+const aTexto = (n: number): string => String(Number(n.toFixed(2)));
+
 export function RegisterPaymentScreen() {
-  const { claveDesvelada } = useRouteParams('RegisterPayment');
-  const { goBack } = useNavigation();
+  const { navigate } = useNavigation();
+  const params = useRouteParams('RegisterPayment');
+  const overnightId = params?.overnightId;
+  const clave = Number(overnightId);
 
-  const [datos, setDatos] = useState<ResumenPagoDesveladaDto | undefined>(undefined);
+  // undefined = cargando · null = no existe
+  const [d, setD] = useState<DesveladaDetalleApi | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
-
-  const [amountText, setAmountText] = useState('');
-  const [method, setMethod] = useState<MetodoPago>('Efectivo');
+  const [monto, setMonto] = useState('');
+  const [metodo, setMetodo] = useState<Metodo>('Efectivo');
   const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
-    if (claveDesvelada === undefined) return;
+    if (!overnightId) return undefined;
+
     const control = new AbortController();
-    setDatos(undefined);
+    setD(undefined);
     setError(null);
 
-    obtenerResumenPagoDesvelada(claveDesvelada, control.signal)
-      .then((d) => {
-        // Se propone cobrar el saldo completo; el usuario puede capturar un anticipo.
-        setAmountText(String(d.saldo));
-        setDatos(d);
-      })
+    obtenerDesveladaPorClave(clave, control.signal)
+      .then(setD)
       .catch((e: unknown) => {
         if (control.signal.aborted) return;
-        setError(mensajeError(e, 'No se pudo cargar la desvelada.'));
+        setError(e instanceof Error ? e.message : 'No se pudo cargar la desvelada.');
       });
 
     return () => control.abort();
-  }, [claveDesvelada, intento]);
+  }, [overnightId, clave, intento]);
 
-  if (claveDesvelada === undefined) {
+  if (!overnightId) {
     return (
       <ScreenContainer title="Registrar pago">
-        <Text style={styles.note}>Abre esta pantalla desde el detalle de una desvelada.</Text>
-        <PrimaryButton label="Volver" onPress={goBack} />
+        <Text style={styles.sub}>Abre esta pantalla desde el detalle de una desvelada.</Text>
+        <PrimaryButton label="Volver" onPress={() => navigate('Overnights')} />
       </ScreenContainer>
     );
   }
@@ -69,313 +67,265 @@ export function RegisterPaymentScreen() {
   if (error) {
     return (
       <ScreenContainer title="Registrar pago">
-        <ErrorCarga mensaje="No se pudo cargar la desvelada." detalle={error} onRetry={() => setIntento((n) => n + 1)} />
+        <View style={styles.centro}>
+          <Text style={styles.mensaje}>No se pudo cargar la desvelada.</Text>
+          <Text style={styles.sub}>{error}</Text>
+          <PrimaryButton label="Reintentar" onPress={() => setIntento((n) => n + 1)} />
+        </View>
       </ScreenContainer>
     );
   }
 
-  if (datos === undefined) {
+  if (d === undefined) {
     return (
       <ScreenContainer title="Registrar pago">
-        <Cargando />
+        <View style={styles.centro}>
+          <ActivityIndicator color={colors.red} />
+          <Text style={styles.sub}>Cargando…</Text>
+        </View>
       </ScreenContainer>
     );
   }
 
-  const total = datos.total;
-  const paid = datos.pagado;
-  const balance = datos.saldo;
-  const deposit = datos.anticipoMinimo;
-  const amountValue = leerMonto(amountText);
-  const amount = Number.isNaN(amountValue) ? 0 : amountValue;
-  const after = balance - amount;
+  if (d === null) {
+    return (
+      <ScreenContainer title="Registrar pago">
+        <Text style={styles.sub}>Esta desvelada no existe o fue eliminada.</Text>
+        <PrimaryButton label="Volver" onPress={() => navigate('Overnights')} />
+      </ScreenContainer>
+    );
+  }
 
-  const variant: 'A' | 'B' | 'C' = paid > 0 ? 'C' : amount >= total ? 'A' : 'B';
-  const banner = {
-    A: { label: 'PAGO TOTAL · SIN ANTICIPO', tone: 'red' as const },
-    B: { label: 'ANTICIPO INICIAL · 30 % MÍNIMO', tone: 'yellow' as const },
-    C: { label: 'PAGO RESTANTE · ANTICIPO EXISTENTE', tone: 'red' as const },
-  }[variant];
-  const cta = { A: 'Registrar pago completo', B: 'Registrar anticipo', C: 'Registrar pago restante' }[variant];
-  const note = {
-    A: 'Cobro completo en un solo movimiento',
-    B: `Anticipo mínimo ${money(deposit, 0)} (30 % del total)`,
-    C: `Anticipo registrado: ${money(paid, 0)} · Solo lectura`,
-  }[variant];
-  const result = {
-    A: 'La desvelada quedará completamente pagada',
-    B: 'La desvelada quedará con saldo pendiente',
-    C: `Pago previo: ${money(paid, 0)} · Pago nuevo: ${money(amount, 0)}`,
-  }[variant];
+  const folio = `DV-${String(d.claveDesvelada).padStart(4, '0')}`;
+  const pagada = d.saldo <= 0;
+  const faltaAnticipo = Math.max(0, d.anticipoMinimo - d.pagado);
+  const montoNum = Number(monto);
+  const irAlDetalle = () => navigate('OvernightDetail', { id: String(d.claveDesvelada) });
 
-  const typeLabel = `${datos.numeroPersonas} personas · ${datos.nombreCliente}`;
-  const pagada = balance <= 0;
-
-  const onRegister = async () => {
-    if (pagada) return notify('Sin saldo', 'La desvelada ya está completamente pagada.');
-    if (!(amount > 0)) return notify('Monto inválido', 'Captura el monto recibido.');
-    if (amount > balance) return notify('Monto mayor al saldo', `El saldo es de ${money(balance)}.`);
-    if (variant === 'B' && amount < deposit) {
-      return notify('Anticipo insuficiente', `El anticipo mínimo es ${money(deposit)} (30 % del total).`);
+  const onPagar = async () => {
+    if (guardando) return;
+    if (!(montoNum > 0)) {
+      notify('Monto inválido', 'Ingresa un monto mayor a $0.');
+      return;
     }
 
     setGuardando(true);
     try {
-      await registrarPagoDesvelada(datos.claveDesvelada, amount, method);
-      const msg =
-        method === 'Transferencia'
-          ? 'Transferencia registrada como pendiente de verificación del Dueño.'
-          : 'Pago en efectivo registrado.';
-      notify('Pago registrado', msg, goBack);
-    } catch (e) {
-      notify('No se pudo registrar el pago', mensajeError(e, 'Intenta nuevamente.'));
-    } finally {
+      const r = await registrarPagoDesvelada(d.claveDesvelada, { monto: montoNum, metodoPago: metodo });
       setGuardando(false);
+      notify(
+        'Pago registrado',
+        r.anticipoCubierto
+          ? 'Anticipo mínimo cubierto. Ya puedes confirmar la desvelada.'
+          : `Faltan ${money(Math.max(0, r.anticipoMinimo - r.pagado))} para el anticipo mínimo.`
+      );
+      irAlDetalle();
+    } catch (e) {
+      setGuardando(false);
+      notify('No se pudo registrar el pago', e instanceof Error ? e.message : 'Error desconocido.');
     }
   };
 
-  const bannerColors = banner.tone === 'red' ? { bg: colors.redBg, fg: colors.red } : { bg: colors.yellowBg, fg: colors.yellow };
-  const settled = after <= 0;
-
   return (
-    <ScreenContainer title="Registrar pago">
-      <View style={[styles.banner, { backgroundColor: bannerColors.bg }]}>
-        <Text style={[styles.bannerLabel, { color: bannerColors.fg }]}>{banner.label}</Text>
-        <Text style={styles.bannerText}>
-          Desvelada #{datos.claveDesvelada} · {typeLabel}
-        </Text>
-      </View>
-
+    <ScreenContainer title="Registrar pago" subtitle="Cobro de desvelada">
       <Card flat style={styles.section}>
-        <Text style={styles.sectionTitle}>Resumen de desvelada</Text>
-        <View style={styles.row}>
-          <Mini label="Total" value={money(total, 0)} />
-          <Mini label="Pagado" value={money(paid, 0)} color={colors.green} />
-          <Mini label="Saldo" value={money(balance, 0)} color={colors.yellow} />
-        </View>
-        <Text style={[styles.note, variant === 'B' && { color: colors.yellow }]}>{pagada ? 'Completamente pagada' : note}</Text>
+        <Text style={styles.folio}>
+          {folio} · {d.estadoDesvelada}
+        </Text>
+        <KeyValueRow label="Total de la desvelada" value={money(d.total)} />
+        <KeyValueRow label="Pagado registrado" value={money(d.pagado)} valueColor={colors.green} />
+        <KeyValueRow label="Saldo antes del pago" value={money(d.saldo)} valueColor={colors.yellow} />
+        <KeyValueRow label="Anticipo mínimo" value={money(d.anticipoMinimo)} valueColor={colors.yellow} />
+        <Text style={[styles.note, { color: d.anticipoCubierto ? colors.green : colors.yellow }]}>
+          {d.anticipoCubierto
+            ? 'Anticipo mínimo cubierto'
+            : `Faltan ${money(faltaAnticipo)} para el anticipo mínimo`}
+        </Text>
       </Card>
 
-      <Card flat style={styles.section}>
-        <Text style={styles.sectionTitle}>Registrar un movimiento</Text>
-        <View style={styles.amountBox}>
-          <Text style={styles.amountLabel}>Monto recibido</Text>
-          <View style={styles.amountRow}>
-            <Text style={styles.amountValue}>$</Text>
+      {pagada ? (
+        <Card flat style={styles.section}>
+          <Text style={styles.paidText}>Sin saldo pendiente</Text>
+          <PrimaryButton label="Volver al detalle" onPress={irAlDetalle} />
+        </Card>
+      ) : (
+        <Card flat style={styles.section}>
+          <Text style={styles.sectionTitle}>DATOS DEL MOVIMIENTO</Text>
+
+          <View style={styles.tile}>
+            <Text style={styles.tileLabel}>Monto recibido</Text>
             <TextInput
-              value={amountText}
-              onChangeText={setAmountText}
+              value={monto}
+              onChangeText={(v) => setMonto(limpiarMonto(v))}
+              placeholder="$0.00"
+              placeholderTextColor={colors.textMuted}
               keyboardType="decimal-pad"
-              style={[styles.amountValue, styles.amountInput]}
+              style={styles.input}
               accessibilityLabel="Monto recibido"
-              selectTextOnFocus
             />
           </View>
-        </View>
-        <Text style={styles.methodLabel}>Método de pago - Elegir uno</Text>
-        <View style={styles.row}>
-          {(['Efectivo', 'Transferencia'] as MetodoPago[]).map((m) => {
-            const active = m === method;
-            return (
+
+          <View style={styles.row}>
+            {faltaAnticipo > 0 ? (
+              <Pressable
+                onPress={() => setMonto(aTexto(faltaAnticipo))}
+                style={styles.quick}
+                accessibilityRole="button"
+              >
+                <Text style={styles.quickText}>Anticipo mínimo</Text>
+              </Pressable>
+            ) : null}
+            <Pressable onPress={() => setMonto(aTexto(d.saldo))} style={styles.quick} accessibilityRole="button">
+              <Text style={styles.quickText}>Saldo completo</Text>
+            </Pressable>
+          </View>
+
+          <Text style={styles.tileLabel}>Método de pago · elegir uno por movimiento</Text>
+          <View style={styles.row}>
+            {(['Efectivo', 'Transferencia'] as const).map((m) => (
               <Pressable
                 key={m}
-                onPress={() => setMethod(m)}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: active }}
-                style={[styles.method, active && styles.methodActive]}
+                onPress={() => setMetodo(m)}
+                style={[styles.chip, metodo === m && styles.chipActivo]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: metodo === m }}
               >
-                <Text style={[styles.methodText, active && { color: colors.red }]}>{m}</Text>
+                <Text style={styles.chipText}>{m}</Text>
               </Pressable>
-            );
-          })}
-        </View>
-        <Text style={styles.warn}>Transferencia: verificación exclusiva del Dueño</Text>
-      </Card>
+            ))}
+          </View>
 
-      <Card flat style={styles.section}>
-        <Text style={styles.resultTitle}>Resultado estimado</Text>
-        <View style={[styles.resultBox, settled ? styles.resultOk : styles.resultPending]}>
-          <Text style={[styles.resultLabel, { color: settled ? colors.green : colors.yellow }]}>Saldo posterior</Text>
-          <Text style={[styles.resultValue, { color: settled ? colors.green : colors.yellow }]}>{money(Math.max(0, after))}</Text>
-        </View>
-        <Text style={styles.resultText}>{result}</Text>
-      </Card>
+          <Text style={styles.warn}>Pago mixto: registra efectivo y transferencia en movimientos separados.</Text>
+          <Text style={styles.caption}>
+            Las transferencias quedan pendientes de verificación del Dueño; el registro no equivale a su
+            confirmación.
+          </Text>
 
-      <PrimaryButton
-        label={guardando ? 'Registrando…' : cta}
-        height={44}
-        disabled={guardando || pagada}
-        onPress={onRegister}
-        labelStyle={{ fontFamily: fonts.latoBold, fontSize: 14 }}
-      />
-      <Text style={styles.foot}>Origen vinculado automáticamente · No editar consola ni tarifa.</Text>
+          <PrimaryButton label={guardando ? 'Registrando…' : 'Registrar pago'} onPress={onPagar} />
+          <Pressable onPress={irAlDetalle} style={styles.secondary} accessibilityRole="button">
+            <Text style={styles.secondaryText}>Cancelar · volver a la desvelada</Text>
+          </Pressable>
+        </Card>
+      )}
     </ScreenContainer>
   );
 }
 
-function Mini({ label, value, color = colors.text }: { label: string; value: string; color?: string }) {
-  return (
-    <View style={styles.mini}>
-      <Text style={styles.miniLabel}>{label}</Text>
-      <Text style={[styles.miniValue, { color }]} numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  banner: {
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 3,
-    marginTop: -12,
+  centro: {
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 24,
   },
-  bannerLabel: {
+  mensaje: {
     fontFamily: fonts.latoBold,
-    fontSize: 10.5,
-  },
-  bannerText: {
-    fontFamily: fonts.latoBold,
-    fontSize: 12.5,
+    fontSize: 14,
     color: colors.text,
+    textAlign: 'center',
+  },
+  sub: {
+    fontFamily: fonts.lato,
+    fontSize: 12,
+    color: colors.textMuted,
   },
   section: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
+    paddingHorizontal: 10,
+    paddingVertical: 12,
     gap: 8,
-    marginTop: -2,
   },
   sectionTitle: {
     fontFamily: fonts.latoBold,
-    fontSize: 12.5,
+    fontSize: 13,
     color: colors.text,
   },
-  row: {
-    flexDirection: 'row',
-    gap: 7,
-  },
-  mini: {
-    flex: 1,
-    height: 70,
-    borderRadius: 8,
-    backgroundColor: colors.surfaceAlt,
-    paddingHorizontal: 8,
-    paddingTop: 8,
-    gap: 6,
-  },
-  miniLabel: {
+  folio: {
     fontFamily: fonts.latoBold,
-    fontSize: 10,
-    color: '#C9CCD2',
-  },
-  miniValue: {
-    fontFamily: fonts.lato,
-    fontSize: 20,
+    fontSize: 16,
+    color: colors.text,
   },
   note: {
+    fontFamily: fonts.latoBold,
+    fontSize: 11,
+  },
+  paidText: {
+    fontFamily: fonts.latoBold,
+    fontSize: 16,
+    color: colors.green,
+  },
+  tile: {
+    borderRadius: 8,
+    backgroundColor: colors.surfaceAlt,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  tileLabel: {
     fontFamily: fonts.lato,
     fontSize: 10.5,
     color: colors.textMuted,
   },
-  amountBox: {
-    borderRadius: 8,
-    backgroundColor: colors.surfaceAlt,
-    paddingHorizontal: 8,
-    paddingTop: 7,
-    paddingBottom: 4,
-  },
-  amountLabel: {
+  input: {
     fontFamily: fonts.latoBold,
-    fontSize: 10,
-    color: '#C9CCD2',
-  },
-  amountRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  amountValue: {
-    fontFamily: fonts.lato,
     fontSize: 20,
     color: colors.text,
-  },
-  amountInput: {
-    flex: 1,
-    paddingVertical: 2,
+    paddingVertical: 4,
     paddingHorizontal: 0,
   },
-  methodLabel: {
-    fontFamily: fonts.latoBold,
-    fontSize: 10,
-    color: '#C9CCD2',
+  row: {
+    flexDirection: 'row',
+    gap: 8,
   },
-  method: {
-    flex: 1,
-    height: 38,
+  quick: {
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: colors.surfaceAlt,
-    backgroundColor: colors.surfaceAlt,
-    justifyContent: 'center',
+    borderColor: colors.borderStrong,
     paddingHorizontal: 10,
+    paddingVertical: 6,
   },
-  methodActive: {
+  quickText: {
+    fontFamily: fonts.latoBold,
+    fontSize: 11.5,
+    color: colors.text,
+  },
+  chip: {
+    flex: 1,
+    height: 42,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surfaceAlt,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipActivo: {
     borderColor: colors.red,
-    backgroundColor: colors.redBg,
+    backgroundColor: '#3A1D22',
   },
-  methodText: {
-    fontFamily: fonts.lato,
-    fontSize: 12.5,
+  chipText: {
+    fontFamily: fonts.latoBold,
+    fontSize: 13,
     color: colors.text,
   },
   warn: {
     fontFamily: fonts.lato,
-    fontSize: 10,
+    fontSize: 10.5,
     color: colors.yellow,
   },
-  resultTitle: {
-    fontFamily: fonts.latoBold,
-    fontSize: 11,
-    color: '#C9CCD2',
-  },
-  resultBox: {
-    height: 46,
-    borderRadius: 8,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-  },
-  resultOk: {
-    borderColor: colors.green,
-    backgroundColor: '#12301F',
-  },
-  resultPending: {
-    borderColor: colors.yellow,
-    backgroundColor: colors.yellowBg,
-  },
-  resultLabel: {
-    flex: 1,
+  caption: {
     fontFamily: fonts.lato,
-    fontSize: 12,
-  },
-  resultValue: {
-    flex: 1.3,
-    fontFamily: fonts.latoBold,
-    fontSize: 19,
-  },
-  resultText: {
-    fontFamily: fonts.lato,
-    fontSize: 11,
-    color: colors.text,
-  },
-  foot: {
-    fontFamily: fonts.lato,
-    fontSize: 10,
+    fontSize: 10.5,
     color: colors.textMuted,
-    marginTop: -4,
+  },
+  secondary: {
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.red,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryText: {
+    fontFamily: fonts.latoBold,
+    fontSize: 13,
+    color: colors.text,
   },
 });

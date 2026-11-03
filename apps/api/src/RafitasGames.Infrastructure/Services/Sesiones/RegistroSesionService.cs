@@ -1,5 +1,4 @@
-﻿
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using RafitasGames.Application.Features.Sesiones.Dtos;
 using RafitasGames.Application.Features.Sesiones.Exceptions;
 using RafitasGames.Application.Features.Sesiones.Interfaces;
