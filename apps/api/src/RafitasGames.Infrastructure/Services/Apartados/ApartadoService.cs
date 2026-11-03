@@ -15,6 +15,7 @@ public sealed class ApartadoService : IApartadoService
 {
     public const string EstadoVigente = "Vigente";
     public const string EstadoAtendido = "Atendido";
+    public const string EstadoLiberado = "Liberado";
     public const int ToleranciaMinutos = 10;
 
     // Separación mínima entre dos apartados vigentes de la misma consola.
@@ -139,9 +140,25 @@ public sealed class ApartadoService : IApartadoService
         return (await ObtenerPorIdAsync(apartado.ClaveApartado, cancellationToken))!;
     }
 
-    public async Task<ApartadoDto> AtenderAsync(
+    public Task<ApartadoDto> AtenderAsync(
         int claveApartado,
         CancellationToken cancellationToken = default)
+    {
+        return CambiarEstadoAsync(claveApartado, EstadoAtendido, cancellationToken);
+    }
+
+    public Task<ApartadoDto> LiberarAsync(
+        int claveApartado,
+        CancellationToken cancellationToken = default)
+    {
+        return CambiarEstadoAsync(claveApartado, EstadoLiberado, cancellationToken);
+    }
+
+    // Solo un apartado "Vigente" puede atenderse o liberarse.
+    private async Task<ApartadoDto> CambiarEstadoAsync(
+        int claveApartado,
+        string nuevoEstado,
+        CancellationToken cancellationToken)
     {
         var apartado = await _context.Apartados
             .FirstOrDefaultAsync(
@@ -153,11 +170,11 @@ public sealed class ApartadoService : IApartadoService
 
         if (apartado.ClaveEstadoApartado != claveVigente)
         {
-            throw new ApartadoConflictoException("Este apartado ya fue atendido.");
+            throw new ApartadoConflictoException("Este apartado ya no está vigente.");
         }
 
         apartado.ClaveEstadoApartado =
-            await ObtenerOCrearEstadoAsync(EstadoAtendido, cancellationToken);
+            await ObtenerOCrearEstadoAsync(nuevoEstado, cancellationToken);
 
         await _context.SaveChangesAsync(cancellationToken);
 

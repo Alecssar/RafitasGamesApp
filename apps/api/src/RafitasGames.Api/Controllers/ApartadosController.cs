@@ -92,4 +92,26 @@ public sealed class ApartadosController : ControllerBase
             return Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
         }
     }
+
+    [HttpPost("{claveApartado:int}/liberar")]
+    [ProducesResponseType(typeof(ApartadoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ApartadoDto>> Liberar(
+        int claveApartado,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _apartadoService.LiberarAsync(claveApartado, cancellationToken));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: StatusCodes.Status404NotFound);
+        }
+        catch (ApartadoConflictoException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
+        }
+    }
 }

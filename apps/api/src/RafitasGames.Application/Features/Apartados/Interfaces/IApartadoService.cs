@@ -19,4 +19,9 @@ public interface IApartadoService
     Task<ApartadoDto> AtenderAsync(
         int claveApartado,
         CancellationToken cancellationToken = default);
+
+    // El cliente no llegó: el apartado pasa a "Liberado".
+    Task<ApartadoDto> LiberarAsync(
+        int claveApartado,
+        CancellationToken cancellationToken = default);
 }
