@@ -164,6 +164,7 @@ export function CashDayScreen() {
           ) : (
             <>
               <PrimaryButton label="Preparar precorte" onPress={() => navigate('PreCut')} />
+              <SecondaryButton label="Cobrar desvelada" onPress={() => navigate('PendingPayments')} />
               <SecondaryButton
                 label={mostrarRetiro ? 'Cancelar retiro' : 'Registrar retiro (según corresponda)'}
                 onPress={() => setMostrarRetiro((v) => !v)}
