@@ -8,6 +8,16 @@ builder.Services.AddInfrastructure(builder.Configuration);
 // Add services to the container.
 
 builder.Services.AddControllers();
+
+// CORS: permite que la app de escritorio (Electron) llame a la API.
+// Solo se usa en desarrollo local.
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AppsLocales", politica => politica
+        .AllowAnyOrigin()
+        .AllowAnyHeader()
+        .AllowAnyMethod());
+});
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -39,6 +49,11 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseCors("AppsLocales");
+}
 
 app.UseAuthorization();
 

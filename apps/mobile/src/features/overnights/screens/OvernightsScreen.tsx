@@ -53,10 +53,12 @@ export function OvernightsScreen() {
               key={d.claveDesvelada}
               title={`DES-${String(d.claveDesvelada).padStart(3, '0')}`}
               description={`${n} ${n === 1 ? 'consola' : 'consolas'} · ${d.totalPersonas} personas · ${formatearFechaHora(d.fechaHoraProgramada)}`}
-              badge={
-                d.saldo > 0
-                  ? { label: 'Saldo pendiente', tone: 'yellow' }
-                  : { label: 'Confirmada', tone: 'green' }
+               badge={
+                d.estadoDesvelada === 'Confirmada'
+                ? { label: 'Confirmada', tone: 'green' }
+                : d.estadoDesvelada === 'Pendiente'
+                ? { label: 'Pendiente', tone: 'yellow' }
+               : { label: d.estadoDesvelada, tone: 'gray' }
               }
               onPress={() => navigate('OvernightDetail', { id: String(d.claveDesvelada) })}
             />

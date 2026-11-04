@@ -15,8 +15,10 @@ import {
   fechaHoraLocal,
   leerMonto,
   mensajeError,
+  obtenerPrecortePendiente,
   obtenerResumenCaja,
   registrarRetiro,
+  type CorteDetalleDto,
   type ResumenCajaDto,
 } from '../services/cajaApi';
 
@@ -25,6 +27,7 @@ export function CashDayScreen() {
 
   // undefined = cargando · null = no hay jornada abierta
   const [resumen, setResumen] = useState<ResumenCajaDto | null | undefined>(undefined);
+  const [precorte, setPrecorte] = useState<CorteDetalleDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
 
@@ -40,7 +43,13 @@ export function CashDayScreen() {
     setError(null);
 
     obtenerResumenCaja(control.signal)
-      .then(setResumen)
+      .then(async (datos) => {
+        // Si ya hay precorte pendiente, ya no se permiten retiros.
+        const pendiente = datos ? await obtenerPrecortePendiente(control.signal) : null;
+        if (control.signal.aborted) return;
+        setPrecorte(pendiente);
+        setResumen(datos);
+      })
       .catch((e: unknown) => {
         if (control.signal.aborted) return;
         setError(mensajeError(e, 'No se pudo cargar la caja.'));
@@ -142,23 +151,38 @@ export function CashDayScreen() {
       <Card flat style={styles.section}>
         <Text style={[styles.sectionTitle, { color: '#C9CCD2', fontFamily: fonts.latoBold }]}>Acciones disponible de la jornada</Text>
         <View style={{ gap: 10, marginTop: 8 }}>
-          <PrimaryButton label="Preparar precorte" onPress={() => navigate('PreCut')} />
-          <SecondaryButton
-            label={mostrarRetiro ? 'Cancelar retiro' : 'Registrar retiro (según corresponda)'}
-            onPress={() => setMostrarRetiro((v) => !v)}
-          />
-          {mostrarRetiro ? (
-            <View style={styles.retiro}>
-              <FormInput label="Monto a retirar" value={montoTexto} onChangeText={setMontoTexto} keyboardType="decimal-pad" placeholder="$0.00" />
-              <FormInput label="Motivo" value={motivo} onChangeText={setMotivo} placeholder="Ej. Compra de pilas" />
-              <Text style={styles.countHint}>Disponible en caja: {money(resumen.efectivoEsperado)}</Text>
+          {precorte ? (
+            <>
+              <Text style={styles.countHint}>
+                Precorte {precorte.folio} enviado. Ya no se pueden registrar retiros; falta que el dueño cierre la jornada.
+              </Text>
               <PrimaryButton
-                label={guardando ? 'Guardando…' : 'Confirmar retiro'}
-                disabled={guardando}
-                onPress={onRegistrarRetiro}
+                label="Revisar precorte / Cierre"
+                onPress={() => navigate('CutReview', { counted: precorte.efectivoContado, physical: [] })}
               />
-            </View>
-          ) : null}
+            </>
+          ) : (
+            <>
+              <PrimaryButton label="Preparar precorte" onPress={() => navigate('PreCut')} />
+              <SecondaryButton label="Cobrar desvelada" onPress={() => navigate('PendingPayments')} />
+              <SecondaryButton
+                label={mostrarRetiro ? 'Cancelar retiro' : 'Registrar retiro (según corresponda)'}
+                onPress={() => setMostrarRetiro((v) => !v)}
+              />
+              {mostrarRetiro ? (
+                <View style={styles.retiro}>
+                  <FormInput label="Monto a retirar" value={montoTexto} onChangeText={setMontoTexto} keyboardType="decimal-pad" placeholder="$0.00" />
+                  <FormInput label="Motivo" value={motivo} onChangeText={setMotivo} placeholder="Ej. Compra de pilas" />
+                  <Text style={styles.countHint}>Disponible en caja: {money(resumen.efectivoEsperado)}</Text>
+                  <PrimaryButton
+                    label={guardando ? 'Guardando…' : 'Confirmar retiro'}
+                    disabled={guardando}
+                    onPress={onRegistrarRetiro}
+                  />
+                </View>
+              ) : null}
+            </>
+          )}
           <SecondaryButton label="Historial de cortes" onPress={() => navigate('CutHistory')} />
         </View>
       </Card>

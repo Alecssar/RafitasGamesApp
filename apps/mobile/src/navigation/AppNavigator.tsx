@@ -10,6 +10,7 @@ import { CutDetailScreen } from '../features/cash/screens/CutDetailScreen';
 import { CutHistoryScreen } from '../features/cash/screens/CutHistoryScreen';
 import { CutReviewScreen } from '../features/cash/screens/CutReviewScreen';
 import { OpenDayScreen } from '../features/cash/screens/OpenDayScreen';
+import { PendingPaymentsScreen } from '../features/cash/screens/PendingPaymentsScreen';
 import { PreCutScreen } from '../features/cash/screens/PreCutScreen';
 import { NewOvernightScreen } from '../features/overnights/screens/NewOvernightScreen';
 import { OvernightDetailScreen } from '../features/overnights/screens/OvernightDetailScreen';
@@ -51,6 +52,7 @@ const SCREENS: Record<RouteName, React.ComponentType> = {
   PreCut: PreCutScreen, // M-17
   CutReview: CutReviewScreen, // M-18
   CutHistory: CutHistoryScreen, // M-19
+  PendingPayments: PendingPaymentsScreen, // Entrada a M-07 desde Caja
   CutDetail: CutDetailScreen, // M-20
   Stats: StatsScreen, // M-21
   Settings: SettingsScreen, // M-22

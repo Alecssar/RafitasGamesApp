@@ -9,6 +9,8 @@ public sealed record DesveladaDetalleDto(
     decimal Total,
     decimal Pagado,
     decimal Saldo,
+    decimal AnticipoMinimo,
+    bool AnticipoCubierto,
     IReadOnlyList<DesveladaConsolaDto> Consolas,
     IReadOnlyList<DesveladaPagoDto> Pagos
 );
