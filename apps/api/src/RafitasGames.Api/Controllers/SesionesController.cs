@@ -263,13 +263,14 @@ public sealed class SesionesController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ConsultarSesionRespuestaDto>> FinalizarSesion(
-        int claveSesionJuego,
-        CancellationToken cancellationToken)
+    int claveSesionJuego,
+    [FromBody] FinalizarSesionSolicitudDto solicitud,
+    CancellationToken cancellationToken)
     {
         try
         {
             var resultado = await _finalizacionSesionService
-                .FinalizarAsync(claveSesionJuego, cancellationToken);
+            .FinalizarAsync(claveSesionJuego, solicitud, cancellationToken);
             return Ok(resultado);
         }
         catch (ArgumentException ex)
@@ -291,6 +292,31 @@ public sealed class SesionesController : ControllerBase
                 statusCode: StatusCodes.Status409Conflict);
         }
     }
+    [HttpGet("{claveSesionJuego:int}/cierre")]
+public async Task<ActionResult<CotizarCierreSesionRespuestaDto>> CotizarCierre(
+    int claveSesionJuego,
+    CancellationToken cancellationToken)
+{
+    try
+    {
+        var resultado = await _finalizacionSesionService
+            .CotizarCierreAsync(claveSesionJuego, cancellationToken);
+
+        return Ok(resultado);
+    }
+    catch (ArgumentException ex)
+    {
+        return Problem(detail: ex.Message, statusCode: 400);
+    }
+    catch (KeyNotFoundException ex)
+    {
+        return Problem(detail: ex.Message, statusCode: 404);
+    }
+    catch (CotizacionConflictoException ex)
+    {
+        return Problem(detail: ex.Message, statusCode: 409);
+    }
+}
     [HttpGet("{claveSesionJuego:int}/monitoreo")]
     [ProducesResponseType(
         typeof(MonitoreoSesionRespuestaDto),

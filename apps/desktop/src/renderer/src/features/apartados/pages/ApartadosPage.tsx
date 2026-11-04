@@ -1,25 +1,38 @@
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faCalendar } from '@fortawesome/free-regular-svg-icons'
 import { faCircleChevronDown } from '@fortawesome/free-solid-svg-icons'
 import { DemoButton, PageHeader, Panel, StatCard } from '@/components/ui/desktop-ui'
 import { cn } from '@/lib/utils'
+import { esCancelacion, horaLocal, mensajeError } from '@/lib/api'
+import {
+  atenderApartado,
+  crearApartado,
+  liberarApartado,
+  obtenerApartados,
+  obtenerConsolas,
+  type ApartadoDto,
+  type ConsolaDto,
+  type EstadoApartado
+} from '../services/apartadosApi'
 
 // ---------- Tipos ----------
-type Estado = 'Vigente' | 'Atendido' | 'Liberado'
+type Estado = EstadoApartado
 type Vista = 'lista' | 'nuevo' | 'detalle'
 type Apartado = {
+  clave: number
   id: string
   cliente: string
   contacto: string
+  claveConsola: number
   consola: string
   hora: string
+  hoy: boolean
   estado: Estado
 }
 
 // ---------- Datos fijos ----------
 const TOLERANCIA = '10 minutos'
-const consolas = Array.from({ length: 13 }, (_, i) => String(i + 1).padStart(2, '0'))
 const condiciones = [
   ['Anticipo', 'No aplica'],
   ['Vigencia', 'Solo mismo día'],
@@ -30,10 +43,6 @@ const estadoStyles: Record<Estado, string> = {
   Atendido: 'border-sky-500/70 bg-sky-950/60 text-sky-400',
   Liberado: 'border-red-500/70 bg-red-950/60 text-red-500'
 }
-const apartadosIniciales: Apartado[] = [
-  { id: 'AP-001', cliente: 'Cliente ejemplo', contacto: '9931234567', consola: '04', hora: '18:30', estado: 'Vigente' },
-  { id: 'AP-002', cliente: 'Cliente ejemplo', contacto: '9937654321', consola: '05', hora: '20:20', estado: 'Vigente' }
-]
 const formVacio = { cliente: '', contacto: '', consola: '', hora: '' }
 
 // ---------- Estilos reutilizados ----------
@@ -46,9 +55,28 @@ const errorBorde = 'border-red-500 focus:border-red-500'
 const nombreConsola = (n: string): string => `Consola ${n}`
 const formatoTelefono = (v: string): string =>
   v.length === 10 ? `${v.slice(0, 3)} ${v.slice(3, 6)} ${v.slice(6)}` : v
-const siguienteId = (lista: Apartado[]): string => {
-  const max = lista.reduce((m, a) => Math.max(m, Number(a.id.slice(3)) || 0), 0)
-  return `AP-${String(max + 1).padStart(3, '0')}`
+const dosDigitos = (n: number): string => String(n).padStart(2, '0')
+const esHoy = (iso: string): boolean => new Date(iso).toDateString() === new Date().toDateString()
+
+// Convierte lo que manda la API al formato que usa esta pantalla
+const aVista = (a: ApartadoDto): Apartado => ({
+  clave: a.claveApartado,
+  id: a.folio,
+  cliente: a.nombreCliente,
+  contacto: a.telefonoCliente,
+  claveConsola: a.claveConsola,
+  consola: dosDigitos(a.numeroConsola),
+  hora: horaLocal(a.fechaHoraReservada),
+  hoy: esHoy(a.fechaHoraReservada),
+  estado: a.estado
+})
+
+// "18:30" -> fecha de hoy a esa hora (hora local)
+const hoyALas = (hora: string): Date => {
+  const [h, m] = hora.split(':').map(Number)
+  const f = new Date()
+  f.setHours(h, m, 0, 0)
+  return f
 }
 
 // ---------- Validaciones ----------
@@ -112,7 +140,12 @@ function Disponibilidad({ texto, ocupada }: { texto: string; ocupada: boolean })
 // ---------- Página principal ----------
 export function ApartadosPage(): React.JSX.Element {
   const [vista, setVista] = useState<Vista>('lista')
-  const [apartados, setApartados] = useState<Apartado[]>(apartadosIniciales)
+  const [apartados, setApartados] = useState<Apartado[]>([])
+  const [consolas, setConsolas] = useState<ConsolaDto[]>([])
+  const [cargando, setCargando] = useState(true)
+  const [errorCarga, setErrorCarga] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const [aviso, setAviso] = useState('')
   const [seleccionado, setSeleccionado] = useState<string | null>(null)
   const [form, setForm] = useState(formVacio)
   const [menuConsolas, setMenuConsolas] = useState(false)
@@ -125,13 +158,42 @@ export function ApartadosPage(): React.JSX.Element {
   const errorNombre = intentado && !nombreValido(cliente)
   const errorTelefono = intentado && !telefonoValido(contacto)
 
-  const apartadoDeConsola = (n: string): Apartado | undefined =>
-    apartados.find((a) => a.consola === n && a.estado === 'Vigente')
+  const apartadosHoy = apartados.filter((a) => a.hoy)
+  const consolaElegida = consolas.find((c) => String(c.claveConsola) === consola)
+
+  const apartadoDeConsola = (clave: number): Apartado | undefined =>
+    apartados.find((a) => a.claveConsola === clave && a.estado === 'Vigente' && a.hoy)
+
+  // Trae apartados y consolas de la API
+  const cargar = useCallback(async (signal?: AbortSignal): Promise<void> => {
+    setCargando(true)
+    setErrorCarga('')
+    try {
+      const [lista, listaConsolas] = await Promise.all([
+        obtenerApartados(signal),
+        obtenerConsolas(signal)
+      ])
+      setApartados(lista.map(aVista))
+      setConsolas([...listaConsolas].sort((a, b) => a.numeroConsola - b.numeroConsola))
+    } catch (e) {
+      if (esCancelacion(e)) return
+      setErrorCarga(mensajeError(e, 'No se pudieron cargar los apartados.'))
+    } finally {
+      if (!signal?.aborted) setCargando(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const control = new AbortController()
+    void cargar(control.signal)
+    return () => control.abort()
+  }, [cargar])
 
   // Actualiza un campo del formulario y limpia el error
   const setCampo = (campo: keyof typeof formVacio, valor: string): void => {
     setForm((f) => ({ ...f, [campo]: valor }))
     setError('')
+    setAviso('')
   }
 
   const abrirSelectorHora = (): void => {
@@ -151,7 +213,8 @@ export function ApartadosPage(): React.JSX.Element {
     setVista('lista')
   }
 
-  const guardarApartado = (): void => {
+  const guardarApartado = async (): Promise<void> => {
+    if (guardando) return
     setIntentado(true)
     const msg = !nombreValido(cliente)
       ? 'Escribe el nombre completo del cliente (nombre y apellido).'
@@ -159,28 +222,52 @@ export function ApartadosPage(): React.JSX.Element {
         ? 'El teléfono debe tener 10 dígitos.'
         : !consola || !hora
           ? 'Selecciona la consola y la hora de la reserva.'
-          : apartadoDeConsola(consola)
-            ? 'Esa consola ya está apartada. Elige otra.'
+          : hoyALas(hora).getTime() <= Date.now()
+            ? 'La hora reservada ya pasó. Elige una hora más tarde.'
             : ''
     if (msg) return setError(msg)
 
-    const nuevo: Apartado = {
-      id: siguienteId(apartados),
-      cliente: cliente.trim().replace(/\s+/g, ' '),
-      contacto,
-      consola,
-      hora,
-      estado: 'Vigente'
+    // El backend revisa que no choque con otro apartado de la misma consola
+    setGuardando(true)
+    try {
+      const creado = await crearApartado({
+        nombreCliente: cliente.trim().replace(/\s+/g, ' '),
+        telefonoCliente: contacto,
+        claveConsola: Number(consola),
+        fechaHoraReservada: hoyALas(hora).toISOString()
+      })
+      const nuevo = aVista(creado)
+      setApartados((prev) => [...prev, nuevo])
+      setSeleccionado(nuevo.id) // queda seleccionado: "Ver detalle" aparece
+      volverALista()
+      setAviso(`Apartado ${nuevo.id} guardado.`)
+    } catch (e) {
+      setError(mensajeError(e, 'No se pudo guardar el apartado.'))
+    } finally {
+      setGuardando(false)
     }
-    setApartados((prev) => [...prev, nuevo])
-    setSeleccionado(nuevo.id) // queda seleccionado: "Ver detalle" aparece
-    volverALista()
   }
 
-  const cambiarEstado = (estado: Estado): void => {
-    if (apartadoActivo?.estado !== 'Vigente') return
-    setApartados((prev) => prev.map((a) => (a.id === apartadoActivo.id ? { ...a, estado } : a)))
-    setVista('lista')
+  const cambiarEstado = async (estado: Estado): Promise<void> => {
+    if (apartadoActivo?.estado !== 'Vigente' || guardando) return
+    setGuardando(true)
+    setError('')
+    try {
+      const accion = estado === 'Atendido' ? atenderApartado : liberarApartado
+      const actualizado = aVista(await accion(apartadoActivo.clave))
+      setApartados((prev) => prev.map((a) => (a.clave === actualizado.clave ? actualizado : a)))
+      setAviso(
+        estado === 'Atendido'
+          ? `Apartado ${actualizado.id} atendido. Ya puedes iniciar la sesión en Consolas.`
+          : `Apartado ${actualizado.id} liberado.`
+      )
+      setVista('lista')
+    } catch (e) {
+      setError(mensajeError(e, 'No se pudo actualizar el apartado.'))
+      void cargar()
+    } finally {
+      setGuardando(false)
+    }
   }
 
   // ---------- Vista: Nuevo apartado ----------
@@ -222,7 +309,11 @@ export function ApartadosPage(): React.JSX.Element {
                   onClick={() => setMenuConsolas((v) => !v)}
                   className={cn(inputBase, !consola && 'text-muted-foreground')}
                 >
-                  <span>{consola ? nombreConsola(consola) : 'Seleccionar consola física'}</span>
+                  <span>
+                    {consolaElegida
+                      ? `${nombreConsola(dosDigitos(consolaElegida.numeroConsola))} · ${consolaElegida.tipoConsola}`
+                      : 'Seleccionar consola física'}
+                  </span>
                   <FontAwesomeIcon
                     icon={faCircleChevronDown}
                     style={{ color: 'rgb(255, 255, 255)' }}
@@ -240,24 +331,32 @@ export function ApartadosPage(): React.JSX.Element {
                       onClick={() => setMenuConsolas(false)}
                     />
                     <ul className="absolute z-20 mt-2 max-h-80 w-full overflow-y-auto rounded-xl border border-border bg-card p-2 shadow-lg">
-                      {consolas.map((n) => {
-                        const ocupada = apartadoDeConsola(n)
+                      {consolas.length === 0 && (
+                        <li className="px-3 py-3 text-sm text-muted-foreground">
+                          No hay consolas registradas.
+                        </li>
+                      )}
+                      {consolas.map((c) => {
+                        const clave = String(c.claveConsola)
+                        // Se puede apartar otra vez si hay 1 hora de separación (lo revisa el backend)
+                        const ocupada = apartadoDeConsola(c.claveConsola)
                         return (
-                          <li key={n}>
+                          <li key={clave}>
                             <button
                               type="button"
-                              disabled={!!ocupada}
                               onClick={() => {
-                                setCampo('consola', n)
+                                setCampo('consola', clave)
                                 setMenuConsolas(false)
                               }}
                               className={cn(
-                                'flex w-full items-center justify-between rounded-lg px-3 py-3 text-left text-sm',
-                                ocupada ? deshabilitado : 'hover:bg-secondary',
-                                consola === n && 'bg-secondary ring-1 ring-primary'
+                                'flex w-full items-center justify-between rounded-lg px-3 py-3 text-left text-sm hover:bg-secondary',
+                                consola === clave && 'bg-secondary ring-1 ring-primary'
                               )}
                             >
-                              <span>{nombreConsola(n)}</span>
+                              <span>
+                                {nombreConsola(dosDigitos(c.numeroConsola))}
+                                <span className="ml-2 text-xs text-muted-foreground">{c.tipoConsola}</span>
+                              </span>
                               <Disponibilidad
                                 ocupada={!!ocupada}
                                 texto={ocupada ? `Apartada · ${ocupada.hora}` : 'Disponible'}
@@ -311,8 +410,8 @@ export function ApartadosPage(): React.JSX.Element {
           <DemoButton secondary className="w-40" onClick={volverALista}>
             Volver
           </DemoButton>
-          <DemoButton className="w-48" onClick={guardarApartado}>
-            Guardar apartado
+          <DemoButton className="w-48" onClick={() => void guardarApartado()}>
+            {guardando ? 'Guardando…' : 'Guardar apartado'}
           </DemoButton>
         </div>
       </>
@@ -357,14 +456,14 @@ export function ApartadosPage(): React.JSX.Element {
             </h2>
             <DemoButton
               className={cn('w-full', !puedeActuar && deshabilitado)}
-              onClick={() => cambiarEstado('Atendido')}
+              onClick={() => void cambiarEstado('Atendido')}
             >
-              Atender apartado
+              {guardando ? 'Guardando…' : 'Atender apartado'}
             </DemoButton>
             <button
               type="button"
-              disabled={!puedeActuar}
-              onClick={() => cambiarEstado('Liberado')}
+              disabled={!puedeActuar || guardando}
+              onClick={() => void cambiarEstado('Liberado')}
               className={cn(
                 'h-12 w-full rounded-xl border border-red-500/70 bg-red-950/50 px-4 text-left text-sm font-semibold text-white',
                 !puedeActuar && deshabilitado
@@ -377,11 +476,19 @@ export function ApartadosPage(): React.JSX.Element {
                 Este apartado ya no está vigente, no hay acciones disponibles.
               </p>
             )}
+            {error && <p className="text-sm text-red-500">{error}</p>}
           </Panel>
         </div>
 
         <div className="mt-6">
-          <DemoButton secondary className="w-40" onClick={() => setVista('lista')}>
+          <DemoButton
+            secondary
+            className="w-40"
+            onClick={() => {
+              setError('')
+              setVista('lista')
+            }}
+          >
             Volver
           </DemoButton>
         </div>
@@ -393,16 +500,25 @@ export function ApartadosPage(): React.JSX.Element {
   return (
     <>
       <PageHeader title="Apartados" subtitle="Reservas normales del día" />
-      <p className="mb-5 text-lg font-semibold">Hoy · {apartados.length} apartados</p>
+      <p className="mb-5 text-lg font-semibold">Hoy · {apartadosHoy.length} apartados</p>
 
       <div className="mb-8 grid grid-cols-3 gap-5">
-        <StatCard label="HOY" value={String(apartados.length)} note="Mismo día" tone="amber" />
+        <StatCard label="HOY" value={String(apartadosHoy.length)} note="Mismo día" tone="amber" />
         <StatCard label="TOLERANCIA" value="10 min" note="Parámetro configurable" tone="orange" />
         <StatCard label="ANTICIPO" value="$0" note="Sin cambios" tone="green" />
       </div>
 
       {/* Clic en una fila la selecciona; otro clic en la misma la deselecciona */}
       <h2 className="mb-5 text-xl font-bold">Registro de apartados</h2>
+      {aviso && <p className="mb-4 text-sm text-emerald-500">{aviso}</p>}
+      {errorCarga && (
+        <div className="mb-4 flex items-center gap-4">
+          <p className="text-sm text-red-500">{errorCarga}</p>
+          <DemoButton secondary className="w-40" onClick={() => void cargar()}>
+            Reintentar
+          </DemoButton>
+        </div>
+      )}
       <Panel className="overflow-x-auto p-4">
         <table className="w-full min-w-[600px] table-fixed border-separate border-spacing-2 text-sm">
           <thead className="text-muted-foreground">
@@ -413,6 +529,20 @@ export function ApartadosPage(): React.JSX.Element {
             </tr>
           </thead>
           <tbody>
+            {!cargando && !errorCarga && apartados.length === 0 && (
+              <tr>
+                <td colSpan={3} className="px-3 py-6 text-center text-muted-foreground">
+                  Todavía no hay apartados registrados.
+                </td>
+              </tr>
+            )}
+            {cargando && apartados.length === 0 && (
+              <tr>
+                <td colSpan={3} className="px-3 py-6 text-center text-muted-foreground">
+                  Cargando apartados…
+                </td>
+              </tr>
+            )}
             {apartados.map((item) => {
               const anillo = seleccionado === item.id && 'ring-2 ring-primary'
               return (
@@ -425,7 +555,7 @@ export function ApartadosPage(): React.JSX.Element {
                     {item.id}
                   </td>
                   <td className={cn('rounded-xl bg-secondary px-3 py-4 text-center', anillo)}>
-                    {nombreConsola(item.consola)} - {item.hora} - {item.cliente}
+                    {nombreConsola(item.consola)} - {item.hoy ? item.hora : `${item.hora} (otro día)`} - {item.cliente}
                   </td>
                   <td
                     className={cn(
@@ -444,15 +574,28 @@ export function ApartadosPage(): React.JSX.Element {
 
       {/* "Ver detalle" solo aparece si hay un apartado seleccionado */}
       <div className="mt-8 flex gap-8">
-        <DemoButton className="w-48" onClick={() => setVista('nuevo')}>
+        <DemoButton
+          className="w-48"
+          onClick={() => {
+            setAviso('')
+            setVista('nuevo')
+          }}
+        >
           Nuevo apartado
         </DemoButton>
         {apartadoActivo && (
-          <DemoButton secondary className="w-40" onClick={() => setVista('detalle')}>
+          <DemoButton
+            secondary
+            className="w-40"
+            onClick={() => {
+              setAviso('')
+              setVista('detalle')
+            }}
+          >
             Ver detalle
           </DemoButton>
         )}
       </div>
     </>
   )
-}
+}

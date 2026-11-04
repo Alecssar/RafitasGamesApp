@@ -4,12 +4,11 @@ import { PrimaryButton, SecondaryButton } from '../../../components/Buttons';
 import { Card, SectionLabel } from '../../../components/Card';
 import { InfoField } from '../../../components/Fields';
 import { ScreenContainer } from '../../../components/ScreenContainer';
-
 import { colors } from '../../../constants/theme';
 import { useNavigation, useRouteParams } from '../../../navigation/NavigationContext';
-
 import { notify } from '../../../utils/alerts';
 import { money, pad2 } from '../../../utils/format';
+import { registrarSesion } from '../services/sesionesApi';
 
 export function SessionSummaryScreen() {
   const {
@@ -20,8 +19,10 @@ export function SessionSummaryScreen() {
   cotizacion,
   numeroConsola,
   tipoConsola,} = useRouteParams('SessionSummary');
-  const { goBack } = useNavigation();
-const label = !cotizacion
+  const { goBack, navigate } = useNavigation();
+  const [registrando, setRegistrando] = React.useState(false);
+  const registroEnCurso = React.useRef(false);
+  const label = !cotizacion
   ? 'Cotización no disponible'
   : cotizacion.modalidad === 'Abierto'
     ? 'Abierto'
@@ -30,9 +31,9 @@ const label = !cotizacion
           ? `${cotizacion.duracionMinutos / 60} horas`
           : 'Duración no disponible'
       }`;
-const total = cotizacion?.total ?? null;
-const extras = cotizacion?.controlesExtra ?? 0;
-const precioAplicado = !cotizacion
+  const total = cotizacion?.total ?? null;
+  const extras = cotizacion?.controlesExtra ?? 0;
+  const precioAplicado = !cotizacion
   ? 'Cotización no disponible'
   : total !== null
     ? money(total)
@@ -43,6 +44,44 @@ const precioAplicado = !cotizacion
             : ''
         }`
       : 'Precio no disponible';
+
+  const iniciarSesion = async () => {
+  if (registroEnCurso.current) return;
+  if (!cotizacion) {
+    notify('Error', 'No existe una cotización válida.');
+    return;
+  }
+  if (cotizacion.requierePagoPrevio) {
+    notify(
+      'Pago previo requerido',
+      'Esta modalidad requiere integrar primero el cobro de Caja.'
+    );
+    return;
+  }
+  registroEnCurso.current = true;
+  setRegistrando(true);
+  try {
+    const resultado = await registrarSesion({
+      claveConsola: cotizacion.claveConsola,
+      modalidad: cotizacion.modalidad,
+      cantidadControles: cotizacion.cantidadControles,
+      duracionMinutos: cotizacion.duracionMinutos,
+      clavePromocion: cotizacion.clavePromocion,
+    });
+    navigate('SessionActive', {
+  consoleId: resultado.claveConsola,
+  claveSesionJuego: resultado.claveSesionJuego,
+});
+  } catch (error) {
+    notify(
+      'No se pudo iniciar la sesión',
+      error instanceof Error ? error.message : 'Error inesperado.'
+    );
+  } finally {
+    registroEnCurso.current = false;
+    setRegistrando(false);
+  }
+};
   return (
     <ScreenContainer title="Resumen de sesión">
       <Card style={styles.panel}>
@@ -82,14 +121,16 @@ const precioAplicado = !cotizacion
         />
       </Card>
       <PrimaryButton label="Editar configuración" onPress={goBack} style={{ marginTop: 0 }} />
-      <SecondaryButton label="Registrar pago"
-      onPress={() =>
-        notify(
-          'Registro pendiente',
-          'El registro real de pagos y sesiones todavía no está integrado.'
-        )
-        }
-        />
+      <SecondaryButton
+      label={
+      registrando
+      ? 'Iniciando sesión...'
+      : cotizacion?.requierePagoPrevio
+        ? 'Registrar pago'
+        : 'Iniciar sesión'
+      }
+      onPress={iniciarSesion}
+  />
     </ScreenContainer>
   );
 }

@@ -70,6 +70,79 @@ public sealed class CajaService : ICajaService
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<MovimientoCajaDto>> ObtenerMovimientosAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var jornada = await CajaCalculos
+            .ObtenerJornadaAbiertaAsync(_context, cancellationToken)
+            ?? throw new JornadaConflictoException(
+                "No hay una jornada abierta.");
+
+        var pagos = await _context.Pagos
+            .AsNoTracking()
+            .Where(p => p.ClaveJornada == jornada.ClaveJornada && !p.Eliminado)
+            .Select(p => new
+            {
+                p.FechaHoraPago,
+                p.MetodoPago,
+                p.MontoPagado,
+                p.ClaveDesvelada,
+                p.ClaveSesionJuego
+            })
+            .ToListAsync(cancellationToken);
+
+        // Número de consola de cada sesión, para describir el cobro.
+        var clavesSesion = pagos
+            .Where(p => p.ClaveSesionJuego != null)
+            .Select(p => p.ClaveSesionJuego!.Value)
+            .Distinct()
+            .ToList();
+
+        var consolaPorSesion = await (
+            from s in _context.SesionesJuego.AsNoTracking()
+            join c in _context.Consolas on s.ClaveConsola equals c.ClaveConsola
+            where clavesSesion.Contains(s.ClaveSesionJuego)
+            select new { s.ClaveSesionJuego, c.NumeroConsola })
+            .ToDictionaryAsync(x => x.ClaveSesionJuego, x => x.NumeroConsola, cancellationToken);
+
+        var retiros = await _context.Retiros
+            .AsNoTracking()
+            .Where(r => r.ClaveJornada == jornada.ClaveJornada && !r.Eliminado)
+            .Select(r => new { r.FechaHoraRetiro, r.Motivo, r.MontoRetirado })
+            .ToListAsync(cancellationToken);
+
+        var movimientos = new List<MovimientoCajaDto>();
+
+        foreach (var p in pagos)
+        {
+            var motivo = p.ClaveDesvelada is not null
+                ? $"Desvelada #{p.ClaveDesvelada}"
+                : p.ClaveSesionJuego is not null &&
+                  consolaPorSesion.TryGetValue(p.ClaveSesionJuego.Value, out var numero)
+                    ? $"Sesión Consola {numero:D2}"
+                    : "Pago registrado";
+
+            movimientos.Add(new MovimientoCajaDto(
+                p.FechaHoraPago,
+                p.MetodoPago == CajaCalculos.MetodoTransferencia ? "Transferencia" : "Cobro",
+                motivo,
+                p.MontoPagado));
+        }
+
+        foreach (var r in retiros)
+        {
+            movimientos.Add(new MovimientoCajaDto(
+                r.FechaHoraRetiro,
+                "Retiro",
+                r.Motivo,
+                -r.MontoRetirado));
+        }
+
+        return movimientos
+            .OrderByDescending(m => m.FechaHora)
+            .ToList();
+    }
+
     public async Task<RetiroDto> RegistrarRetiroAsync(
         RegistrarRetiroSolicitudDto solicitud,
         CancellationToken cancellationToken = default)
@@ -134,6 +207,20 @@ public sealed class CajaService : ICajaService
             .ObtenerJornadaAbiertaAsync(_context, cancellationToken)
             ?? throw new JornadaConflictoException(
                 "No hay una jornada abierta.");
+
+        // 2.1 Si ya se generó el precorte, el efectivo ya se contó: no más retiros.
+        var hayPrecortePendiente = await _context.Cortes
+            .AnyAsync(c =>
+                c.ClaveJornada == jornada.ClaveJornada &&
+                !c.Eliminado &&
+                c.FechaHoraConfirmacion == null,
+                cancellationToken);
+
+        if (hayPrecortePendiente)
+        {
+            throw new JornadaConflictoException(
+                "Ya se generó el precorte. Espera a que el dueño cierre la jornada.");
+        }
 
         // 3. No se puede retirar más efectivo del que hay en caja.
         var totales = await CajaCalculos

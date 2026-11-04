@@ -40,6 +40,7 @@ SessionSummary: {
   PreCut: undefined;
   CutReview: { counted: number; physical: number[] };
   CutHistory: undefined;
+  PendingPayments: undefined;
   CutDetail: { id: string };
   Stats: undefined;
   Settings: undefined;
@@ -75,6 +76,7 @@ export const ROUTE_TAB: Record<RouteName, TabKey> = {
   PreCut: 'caja',
   CutReview: 'caja',
   CutHistory: 'caja',
+  PendingPayments: 'caja',
   CutDetail: 'caja',
   Stats: 'caja',
   Settings: 'mas',
