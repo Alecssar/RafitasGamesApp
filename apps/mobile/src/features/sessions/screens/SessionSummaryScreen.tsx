@@ -18,7 +18,9 @@ export function SessionSummaryScreen() {
   controls,
   cotizacion,
   numeroConsola,
-  tipoConsola,} = useRouteParams('SessionSummary');
+  tipoConsola,
+  claveDesvelada,
+} = useRouteParams('SessionSummary');
   const { goBack, navigate } = useNavigation();
   const [registrando, setRegistrando] = React.useState(false);
   const registroEnCurso = React.useRef(false);
@@ -62,12 +64,13 @@ export function SessionSummaryScreen() {
   setRegistrando(true);
   try {
     const resultado = await registrarSesion({
-      claveConsola: cotizacion.claveConsola,
-      modalidad: cotizacion.modalidad,
-      cantidadControles: cotizacion.cantidadControles,
-      duracionMinutos: cotizacion.duracionMinutos,
-      clavePromocion: cotizacion.clavePromocion,
-    });
+  claveConsola: cotizacion.claveConsola,
+  modalidad: cotizacion.modalidad,
+  cantidadControles: cotizacion.cantidadControles,
+  duracionMinutos: cotizacion.duracionMinutos,
+  clavePromocion: cotizacion.clavePromocion,
+  claveDesvelada: claveDesvelada ?? null,
+});
     navigate('SessionActive', {
   consoleId: resultado.claveConsola,
   claveSesionJuego: resultado.claveSesionJuego,

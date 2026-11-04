@@ -1,5 +1,4 @@
-﻿
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using RafitasGames.Infrastructure.Persistence;
@@ -35,6 +34,8 @@ using RafitasGames.Application.Features.Estadisticas.Interfaces;
 using RafitasGames.Application.Features.Configuracion.Interfaces;
 using RafitasGames.Infrastructure.Services.Estadisticas;
 using RafitasGames.Infrastructure.Services.Configuracion;
+
+
 
 namespace RafitasGames.Infrastructure;
 
@@ -96,10 +97,9 @@ public static class DependencyInjection
         // Consulta de configuración
         services.AddScoped<IConfiguracionConsultaService, ConfiguracionConsultaService>();
 
-        // Administración de promociones y catálogo
-        //services.AddScoped<IPromocionAdminService, PromocionAdminService>();
-       // services.AddScoped<ITipoArticuloAdminService, TipoArticuloAdminService>();
-
+         // Administración de promociones y catálogo
+          services.AddScoped<IPromocionAdminService, PromocionAdminService>();
+         services.AddScoped<ITipoArticuloAdminService, TipoArticuloAdminService>();
         return services;
     }
 }
