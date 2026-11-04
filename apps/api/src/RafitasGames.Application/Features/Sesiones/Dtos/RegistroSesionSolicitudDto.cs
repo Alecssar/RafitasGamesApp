@@ -12,5 +12,6 @@ public sealed record RegistrarSesionSolicitudDto(
     string Modalidad,
     int CantidadControles,
     int? DuracionMinutos,
-    int? ClavePromocion
+    int? ClavePromocion,
+    int? ClaveDesvelada = null
 );

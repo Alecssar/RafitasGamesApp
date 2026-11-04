@@ -8,7 +8,10 @@ export type TabKey = 'inicio' | 'consolas' | 'caja' | 'mas';
 export type RouteParams = {
   Dashboard: undefined;
   Consoles: undefined;
-  SessionConfig: { consoleId: number };
+  SessionConfig: {
+  consoleId: number;
+  claveDesvelada?: number;
+};
 
 
 SessionSummary: {
@@ -19,6 +22,7 @@ SessionSummary: {
   cotizacion?: CotizarSesionRespuestaDto;
   numeroConsola?: number;
   tipoConsola?: 'Series S' | 'Series X';
+  claveDesvelada?: number;
 };
 
 

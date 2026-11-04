@@ -1,5 +1,4 @@
-﻿
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using RafitasGames.Infrastructure.Persistence;
@@ -18,12 +17,16 @@ using RafitasGames.Infrastructure.Services.Jornadas;
 
 using RafitasGames.Application.Features.Caja.Interfaces;
 using RafitasGames.Infrastructure.Services.Caja;
+
 using RafitasGames.Application.Features.Apartados.Interfaces;
 using RafitasGames.Infrastructure.Services.Apartados;
+
 using RafitasGames.Application.Features.Transferencias.Interfaces;
 using RafitasGames.Infrastructure.Services.Transferencias;
+
 using RafitasGames.Application.Features.Tarifas.Interfaces;
 using RafitasGames.Infrastructure.Services.Tarifas;
+
 using RafitasGames.Application.Features.Seguridad.Interfaces;
 using RafitasGames.Infrastructure.Services.Seguridad;
 
@@ -31,6 +34,8 @@ using RafitasGames.Application.Features.Estadisticas.Interfaces;
 using RafitasGames.Application.Features.Configuracion.Interfaces;
 using RafitasGames.Infrastructure.Services.Estadisticas;
 using RafitasGames.Infrastructure.Services.Configuracion;
+
+
 
 namespace RafitasGames.Infrastructure;
 
@@ -79,16 +84,22 @@ public static class DependencyInjection
         // Caja
         services.AddScoped<ICajaService, CajaService>();
         services.AddScoped<ICorteService, CorteService>();
+
+        // Apartados, transferencias, tarifas y seguridad
         services.AddScoped<IApartadoService, ApartadoService>();
         services.AddScoped<ITransferenciaService, TransferenciaService>();
         services.AddScoped<ITarifaService, TarifaService>();
         services.AddScoped<ISeguridadService, SeguridadService>();
 
-        //estadistica
+        // Estadísticas
         services.AddScoped<IEstadisticasService, EstadisticasService>();
+
+        // Consulta de configuración
         services.AddScoped<IConfiguracionConsultaService, ConfiguracionConsultaService>();
 
-
+         // Administración de promociones y catálogo
+          services.AddScoped<IPromocionAdminService, PromocionAdminService>();
+         services.AddScoped<ITipoArticuloAdminService, TipoArticuloAdminService>();
         return services;
     }
 }

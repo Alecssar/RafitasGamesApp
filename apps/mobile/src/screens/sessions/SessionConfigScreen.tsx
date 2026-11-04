@@ -17,7 +17,7 @@ import { sessionOptions } from '../../utils/pricing';
 const MODES: SessionMode[] = ['Fijo', 'Promoción', 'Abierto'];
 
 export function SessionConfigScreen() {
-  const { consoleId } = useRouteParams('SessionConfig');
+  const { consoleId, claveDesvelada } = useRouteParams('SessionConfig');
   const { navigate } = useNavigation();
   const { consoles } = useDemoStore();
   const item = consoles.find((c) => c.id === consoleId)!;
@@ -33,7 +33,7 @@ export function SessionConfigScreen() {
     if (optionIndex === null || options[optionIndex]?.disabled) {
       return notify('Falta información', 'Selecciona una duración o promoción vigente.');
     }
-    navigate('SessionSummary', { consoleId, mode, optionIndex, controls });
+    navigate('SessionSummary', {consoleId,mode,optionIndex,controls,claveDesvelada,});
   };
 
   return (

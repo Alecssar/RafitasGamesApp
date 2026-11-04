@@ -520,6 +520,9 @@ namespace RafitasGames.Infrastructure.Persistence.Migrations
                     b.Property<int>("ClaveConsola")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("ClaveDesvelada")
+                        .HasColumnType("integer");
+
                     b.Property<int>("ClaveJornada")
                         .HasColumnType("integer");
 
@@ -570,6 +573,8 @@ namespace RafitasGames.Infrastructure.Persistence.Migrations
                     b.HasKey("ClaveSesionJuego");
 
                     b.HasIndex("ClaveConsola");
+
+                    b.HasIndex("ClaveDesvelada");
 
                     b.HasIndex("ClaveJornada");
 
@@ -808,6 +813,11 @@ namespace RafitasGames.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ClaveConsola")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("RafitasGames.Domain.Entities.Desvelada", null)
+                        .WithMany()
+                        .HasForeignKey("ClaveDesvelada")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("RafitasGames.Domain.Entities.Jornada", null)
                         .WithMany()
