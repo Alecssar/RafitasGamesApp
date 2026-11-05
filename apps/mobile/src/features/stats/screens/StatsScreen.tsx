@@ -197,7 +197,7 @@ export function StatsScreen() {
             {s ? s.sesionesNormales.cantidad : '—'}
           </Text>
 
-          <StatusDot label="Datos de la API" tone="green" />
+          <StatusDot label="Estado/lectura" tone="green" />
         </View>
 
         <View style={styles.stat}>
@@ -211,7 +211,7 @@ export function StatsScreen() {
             {s ? money(s.ingresosTotales, 0) : '—'}
           </Text>
 
-          <StatusDot label="Datos de la API" tone="yellow" />
+          <StatusDot label="Estado/lectura" tone="yellow" />
         </View>
       </View>
 
