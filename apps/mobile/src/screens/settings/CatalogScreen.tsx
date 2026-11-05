@@ -221,6 +221,7 @@ export function CatalogScreen() {
               style={styles.input}
               value={nombre}
               onChangeText={setNombre}
+              placeholderTextColor="AAAAAA"
               placeholder="Ej. Controles"
               maxLength={100}
               editable={!guardando}
@@ -265,31 +266,34 @@ const styles = StyleSheet.create({
     color: '#868484',
   },
   acciones: {
+  position: 'absolute',
+  top: 60,
+  right: 12,
   flexDirection: 'row',
-  justifyContent: 'flex-end',
-  gap: 8,
-  marginTop: -13,
-  marginBottom: 8,
+  gap: 6,
+  zIndex: 10,
+
+
 },
 
 botonEditar: {
-  backgroundColor: '#ed5818',
-  paddingVertical: 5,
-  paddingHorizontal: 11,
-  borderRadius: 6,
+  backgroundColor: '#dc5116',
+  paddingVertical: 7,
+  paddingHorizontal: 14,
+  borderRadius: 7,
 },
 
 botonDesactivar: {
-  backgroundColor: '#DC2626',
-  paddingVertical: 5,
-  paddingHorizontal: 11,
-  borderRadius: 6,
+  backgroundColor: '#d02f0b',
+  paddingVertical: 7,
+  paddingHorizontal: 14,
+  borderRadius: 7,
 },
 
 textoBoton: {
   color: '#FFFFFF',
   fontWeight: '600',
-  fontSize: 12,
+  fontSize: 13,
 },
   botonActualizar: {
     alignItems: 'center',
@@ -331,7 +335,8 @@ textoBoton: {
     padding: 12,
     fontSize: 16,
     marginBottom: 20,
-    color: '#222222',
+    color: '#FFFFFF',
+    backgroundColor: '1A1A1A',
   },
   botonesModal: {
     flexDirection: 'row',
