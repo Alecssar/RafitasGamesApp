@@ -11,4 +11,7 @@ public interface ITransferenciaService
     Task<TransferenciaDto> VerificarAsync(
         int clavePago,
         CancellationToken cancellationToken = default);
+    Task<TransferenciaDto> RechazarAsync(
+    int clavePago,
+    CancellationToken cancellationToken = default);
 }

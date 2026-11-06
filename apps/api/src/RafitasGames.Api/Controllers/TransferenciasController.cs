@@ -44,4 +44,32 @@ public sealed class TransferenciasController : ControllerBase
             return Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
         }
     }
+
+    [HttpPost("{clavePago:int}/rechazar")]
+    [ProducesResponseType(typeof(TransferenciaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<TransferenciaDto>> Rechazar(
+    int clavePago,
+    CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _transferenciaService.RechazarAsync(
+                clavePago,
+                cancellationToken));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return Problem(
+                detail: ex.Message,
+                statusCode: StatusCodes.Status404NotFound);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Problem(
+                detail: ex.Message,
+                statusCode: StatusCodes.Status409Conflict);
+        }
+    }
 }

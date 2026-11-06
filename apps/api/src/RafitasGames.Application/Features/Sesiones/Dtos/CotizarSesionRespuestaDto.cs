@@ -1,11 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
-namespace RafitasGames.Application.Features.Sesiones.Dtos;
-
+﻿namespace RafitasGames.Application.Features.Sesiones.Dtos;
 public sealed record CotizarSesionRespuestaDto(
     int ClaveConsola,
     string Modalidad,
@@ -19,5 +12,6 @@ public sealed record CotizarSesionRespuestaDto(
     decimal? PrecioBase,
     decimal PrecioControlesExtra,
     decimal? Total,
-    bool RequierePagoPrevio
-);
+    bool RequierePagoPrevio,
+    decimal? MontoAnticipo
+    );

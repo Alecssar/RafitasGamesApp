@@ -178,7 +178,8 @@ public sealed class CotizacionSesionService : ICotizacionSesionService
             precioBase,
             precioExtras,
             total,
-            solicitud.Modalidad != "Abierto"
+            solicitud.Modalidad != "Abierto",
+            solicitud.Modalidad != "Abierto" ? precioBase : null
         );
     }
 }
