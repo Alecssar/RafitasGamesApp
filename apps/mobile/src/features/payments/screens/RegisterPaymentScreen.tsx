@@ -114,14 +114,7 @@ const [mensajeSesion, setMensajeSesion] = useState<string | null>(null);
   };
 }, [esSesion, claveSesionJuego, intento]);
 
-const cotizacion = cotizacionSesion;
-if (
-  !claveSesionJuego ||
-  !cotizacion ||
-  guardando ||
-  cierreSinConfirmar ||
-  bloqueoPagoSesion.current
-) return;
+// (Aquí había un "return" suelto que dejaba la pantalla en negro en los pagos de desvelada.)
 const registrarCierreSesion = async () => {
   if (
     !claveSesionJuego ||
@@ -131,7 +124,7 @@ const registrarCierreSesion = async () => {
     bloqueoPagoSesion.current
   ) return;
 
-  const total = cotizacion.total;
+  const total = cotizacionSesion.total;
   const recibido = total === 0 ? 0 : Number(monto);
 
   if (!Number.isFinite(recibido) || recibido < total) {

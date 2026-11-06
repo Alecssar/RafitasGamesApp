@@ -65,7 +65,7 @@ export function PendingPaymentsScreen() {
             onPress={() =>
             navigate('RegisterPayment', {
               origen: 'desvelada',
-              claveDesvelada: d.claveDesvelada,
+              overnightId: String(d.claveDesvelada),
             })
           }
           />
