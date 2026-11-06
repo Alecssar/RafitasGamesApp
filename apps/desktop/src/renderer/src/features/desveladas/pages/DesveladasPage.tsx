@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DemoButton, PageHeader, Panel, StatCard } from '@/components/ui/desktop-ui'
 import { cn } from '@/lib/utils'
-import { esCancelacion, mensajeError } from '@/lib/api'
+import { esCancelacion, mensajeError, revisarJornadaAbierta } from '@/lib/api'
 import { NuevaDesveladaPage } from './NuevaDesveladaPage'
 import { DetalleDesveladaPage } from './DetalleDesveladaPage'
 import { RegistrarPagoPage } from '../../sesiones/pages/RegistrarPagoPage'
@@ -36,7 +36,13 @@ export function DesveladasPage({
   const cargar = useCallback(async (signal?: AbortSignal): Promise<void> => {
     try {
       const datos = await obtenerDesveladas(signal)
-      setLista([...datos].sort((a, b) => b.fechaHoraProgramada.localeCompare(a.fechaHoraProgramada)))
+      // Solo las desveladas de hoy: las de días anteriores no se necesitan aquí.
+      const hoy = new Date().toDateString()
+      setLista(
+        datos
+          .filter((d) => new Date(d.fechaHoraProgramada).toDateString() === hoy)
+          .sort((a, b) => b.claveDesvelada - a.claveDesvelada)
+      )
       setError('')
     } catch (e) {
       if (!esCancelacion(e)) setError(mensajeError(e, 'No se pudieron cargar las desveladas.'))
@@ -152,7 +158,7 @@ export function DesveladasPage({
     <>
       <PageHeader title="Desveladas" subtitle="Reservas nocturnas registradas" />
       <div className="mb-8 grid grid-cols-3 gap-5">
-        <StatCard label="REGISTRADAS" value={String(lista.length)} note="Total" tone="green" />
+        <StatCard label="HOY" value={String(lista.length)} note="Registradas hoy" tone="green" />
         <StatCard
           label="PENDIENTES"
           value={String(lista.filter((d) => d.saldo > 0).length)}
@@ -162,7 +168,7 @@ export function DesveladasPage({
         <StatCard label="ANTICIPO" value="≥30 %" note="Para formalizar" tone="orange" />
       </div>
 
-      <h2 className="mb-5 text-xl font-bold">Próximas desveladas</h2>
+      <h2 className="mb-5 text-xl font-bold">Desveladas de hoy</h2>
       {error && <p className="mb-4 text-sm text-red-500">{error}</p>}
       <Panel className="space-y-2 p-4">
         <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-2 px-1 pb-1 text-center text-xs font-semibold text-muted-foreground">
@@ -171,7 +177,7 @@ export function DesveladasPage({
           <span>Estado</span>
         </div>
         {lista.length === 0 && (
-          <p className="py-4 text-center text-sm text-muted-foreground">Aún no hay desveladas registradas.</p>
+          <p className="py-4 text-center text-sm text-muted-foreground">No hay desveladas registradas hoy.</p>
         )}
         {lista.map((d) => {
           const activa = d.claveDesvelada === seleccionId
@@ -219,7 +225,16 @@ export function DesveladasPage({
         >
           Ver detalle
         </Button>
-        <DemoButton onClick={() => setVista('nueva')}>Nueva desvelada</DemoButton>
+        <DemoButton
+          onClick={() =>
+            void revisarJornadaAbierta().then((msg) => {
+              setError(msg)
+              if (!msg) setVista('nueva')
+            })
+          }
+        >
+          Nueva desvelada
+        </DemoButton>
         {!seleccion && <p className="text-xs text-muted-foreground">Selecciona una desvelada para ver su detalle.</p>}
       </div>
     </>

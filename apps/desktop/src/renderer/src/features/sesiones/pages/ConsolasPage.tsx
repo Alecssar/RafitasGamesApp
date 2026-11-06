@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { DemoButton, PageHeader, Panel, StatCard, StatusBadge } from '@/components/ui/desktop-ui'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { esCancelacion, horaLocal, mensajeError, pedir } from '@/lib/api'
+import { esCancelacion, horaLocal, mensajeError, pedir, revisarJornadaAbierta } from '@/lib/api'
 import { ConfigurarSesionPage } from './ConfigurarSesionPage'
 import { ResumenSesionPage } from './ResumenSesionPage'
 import { SesionActivaPage } from './SesionActivaPage'
@@ -124,6 +124,13 @@ export function ConsolasPage({
   }, [vista.tipo, cargar])
 
   const alPrincipal = (): void => setVista({ tipo: 'principal' })
+  // Sin jornada abierta no se inicia ninguna sesión.
+  const configurar = (claveConsola?: number): void => {
+    void revisarJornadaAbierta().then((msg) => {
+      setError(msg)
+      if (!msg) setVista({ tipo: 'configurar', claveConsola })
+    })
+  }
 
   if (vista.tipo === 'configurar')
     return (
@@ -230,7 +237,7 @@ export function ConsolasPage({
               onClick={() => {
                 if (claveSesion) setVista({ tipo: 'activa', claveSesion, consola })
                 else if (estado === 'Disponible' || estado === 'Apartada')
-                  setVista({ tipo: 'configurar', claveConsola: consola.claveConsola })
+                  configurar(consola.claveConsola)
               }}
               className={cn('mt-auto h-7 self-end px-0 text-xs', colors[estado])}
             >
@@ -244,7 +251,7 @@ export function ConsolasPage({
         <DemoButton secondary onClick={() => void cargar()}>
           Actualizar lista
         </DemoButton>
-        <DemoButton onClick={() => setVista({ tipo: 'configurar' })}>Iniciar o configurar una sesión</DemoButton>
+        <DemoButton onClick={() => configurar()}>Iniciar o configurar una sesión</DemoButton>
       </div>
     </>
   )

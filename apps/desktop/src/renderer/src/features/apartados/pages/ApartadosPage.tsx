@@ -4,7 +4,7 @@ import { faCalendar } from '@fortawesome/free-regular-svg-icons'
 import { faCircleChevronDown } from '@fortawesome/free-solid-svg-icons'
 import { DemoButton, PageHeader, Panel, StatCard } from '@/components/ui/desktop-ui'
 import { cn } from '@/lib/utils'
-import { esCancelacion, horaLocal, mensajeError } from '@/lib/api'
+import { esCancelacion, horaLocal, mensajeError, revisarJornadaAbierta } from '@/lib/api'
 import {
   atenderApartado,
   crearApartado,
@@ -534,10 +534,10 @@ export function ApartadosPage({
             </tr>
           </thead>
           <tbody>
-            {!cargando && !errorCarga && apartados.length === 0 && (
+            {!cargando && !errorCarga && apartadosHoy.length === 0 && (
               <tr>
                 <td colSpan={3} className="px-3 py-6 text-center text-muted-foreground">
-                  Todavía no hay apartados registrados.
+                  No hay apartados registrados hoy.
                 </td>
               </tr>
             )}
@@ -548,7 +548,7 @@ export function ApartadosPage({
                 </td>
               </tr>
             )}
-            {apartados.map((item) => {
+            {apartadosHoy.map((item) => {
               const anillo = seleccionado === item.id && 'ring-2 ring-primary'
               return (
                 <tr
@@ -583,7 +583,13 @@ export function ApartadosPage({
           className="w-48"
           onClick={() => {
             setAviso('')
-            setVista('nuevo')
+            void revisarJornadaAbierta().then((msg) => {
+              if (msg) setErrorCarga(msg)
+              else {
+                setErrorCarga('')
+                setVista('nuevo')
+              }
+            })
           }}
         >
           Nuevo apartado
