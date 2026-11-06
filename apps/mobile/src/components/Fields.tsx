@@ -40,6 +40,8 @@ interface FormInputProps {
 }
 
 export function FormInput({ label, value, onChangeText, placeholder, keyboardType, secureTextEntry, rightIcon, error }: FormInputProps) {
+  // En campos de clave, el ojito muestra u oculta lo escrito.
+  const [oculto, setOculto] = useState(true);
   return (
     <View style={styles.formField}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -50,10 +52,23 @@ export function FormInput({ label, value, onChangeText, placeholder, keyboardTyp
           placeholder={placeholder}
           placeholderTextColor="#C9CCD2"
           keyboardType={keyboardType}
-          secureTextEntry={secureTextEntry}
+          secureTextEntry={secureTextEntry && oculto}
+          autoCapitalize={secureTextEntry ? 'none' : undefined}
+          autoCorrect={secureTextEntry ? false : undefined}
           style={styles.input}
           accessibilityLabel={label}
         />
+        {secureTextEntry ? (
+          <Pressable
+            onPress={() => setOculto((v) => !v)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={oculto ? 'Mostrar clave' : 'Ocultar clave'}
+            style={{ paddingHorizontal: 4 }}
+          >
+            <Feather name={oculto ? 'eye' : 'eye-off'} size={18} color={colors.textMuted} />
+          </Pressable>
+        ) : null}
         {rightIcon}
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
