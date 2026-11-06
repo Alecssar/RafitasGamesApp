@@ -106,13 +106,18 @@ export function DashboardScreen() {
         <Card style={[styles.bigCard, { marginTop: 16 }]} onPress={() => navigate('Transfers')} accessibilityLabel="Transferencias pendientes">
           <View style={styles.bigHead}>
             <Text style={styles.bigTitle}>Transferencias</Text>
-            <StatusBadge
-              label={pendingTransfers > 0 ? 'Pendiente' : 'Al día'}
-              tone={pendingTransfers > 0 ? 'yellow' : 'green'}
-              style={styles.badge}
-            />
+            {/* Las transferencias son del día: sin caja abierta no hay nada que mostrar. */}
+            {datos?.cajaAbierta ? (
+              <StatusBadge
+                label={pendingTransfers > 0 ? `${pendingTransfers} pendiente${pendingTransfers === 1 ? '' : 's'}` : 'Al día'}
+                tone={pendingTransfers > 0 ? 'yellow' : 'green'}
+                style={styles.badge}
+              />
+            ) : null}
           </View>
-          <Text style={styles.bigDesc}>Verificar movimientos</Text>
+          <Text style={styles.bigDesc}>
+            {datos && !datos.cajaAbierta ? 'Disponible al abrir la caja' : 'Verificar movimientos'}
+          </Text>
         </Card>
 
         <PrimaryButton label="Ver consolas" onPress={() => navigate('Consoles')} style={{ marginTop: 14 }} />

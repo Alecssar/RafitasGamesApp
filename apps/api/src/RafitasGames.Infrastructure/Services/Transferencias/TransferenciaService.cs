@@ -21,9 +21,21 @@ public sealed class TransferenciaService : ITransferenciaService
     public async Task<IReadOnlyList<TransferenciaDto>> ObtenerTodasAsync(
         CancellationToken cancellationToken = default)
     {
+        // Solo las transferencias de la jornada abierta (el día actual).
+        // Sin jornada abierta no se muestra ninguna.
+        var jornadaAbierta = await _context.Jornadas
+            .AsNoTracking()
+            .Where(j => !j.Eliminado && j.FechaHoraCierre == null)
+            .OrderByDescending(j => j.FechaHoraApertura)
+            .Select(j => (int?)j.ClaveJornada)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (jornadaAbierta is null)
+            return Array.Empty<TransferenciaDto>();
+
         var pagos = await _context.Pagos
             .AsNoTracking()
-            .Where(p => !p.Eliminado && p.MetodoPago == MetodoTransferencia)
+            .Where(p => !p.Eliminado && p.MetodoPago == MetodoTransferencia &&
+                        p.ClaveJornada == jornadaAbierta.Value)
             .OrderByDescending(p => p.FechaHoraPago)
             .ToListAsync(cancellationToken);
 
