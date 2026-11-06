@@ -16,6 +16,7 @@ import { NewOvernightScreen } from '../features/overnights/screens/NewOvernightS
 import { OvernightDetailScreen } from '../features/overnights/screens/OvernightDetailScreen';
 import { OvernightsScreen } from '../features/overnights/screens/OvernightsScreen';
 import { RegisterPaymentScreen } from '../features/payments/screens/RegisterPaymentScreen';
+import { SessionPaymentScreen } from '../features/payments/screens/SessionPaymentScreen';
 import { TransfersScreen } from '../features/payments/screens/TransfersScreen';
 import { NewReservationScreen } from '../features/reservations/screens/NewReservationScreen';
 import { ReservationDetailScreen } from '../features/reservations/screens/ReservationDetailScreen';
@@ -40,6 +41,7 @@ const SCREENS: Record<RouteName, React.ComponentType> = {
   SessionSummary: SessionSummaryScreen, // M-05
   SessionActive: SessionActiveScreen, // M-06
   RegisterPayment: RegisterPaymentScreen, // M-07A / B / C
+  SessionPayment: SessionPaymentScreen, // M-07 · pago previo de sesión
   Transfers: TransfersScreen, // M-08
   Reservations: ReservationsScreen, // M-09
   NewReservation: NewReservationScreen, // M-10

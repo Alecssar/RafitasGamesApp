@@ -88,6 +88,16 @@ export function SessionConfigScreen() {
 
 
 
+// Una desvelada ya está pagada: su sesión se registra como tiempo abierto
+// sin cobro (el cierre devuelve $0), por eso no se ofrecen otras modalidades.
+const modosPermitidos: SessionMode[] = claveDesvelada ? ['Abierto'] : MODES;
+
+useEffect(() => {
+  if (!claveDesvelada || mode || opcionesApi.length === 0) return;
+  setMode('Abierto');
+  setOptionIndex(opcionesApi.some((o) => o.modalidad === 'Abierto') ? 0 : null);
+}, [claveDesvelada, mode, opcionesApi]);
+
 const options = useMemo(() => {
   if (!mode) return [];
 
@@ -185,7 +195,7 @@ const onContinue = async () => {
           label="Modalidad"
           value={mode}
           placeholder="Fijo / Promoción / Abierto"
-          options={MODES.map((m) => ({
+          options={modosPermitidos.map((m) => ({
             label: m === 'Fijo' ? 'Fijo (tiempo normal)' : m === 'Abierto' ? 'Tiempo abierto' : 'Promoción',
             value: m,
           }))}

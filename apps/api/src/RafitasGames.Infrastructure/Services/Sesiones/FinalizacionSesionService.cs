@@ -303,6 +303,13 @@ public sealed class FinalizacionSesionService : IFinalizacionSesionService
         var importeExtras =
             extras * (sesion.PrecioControlExtraAplicado ?? 0m);
 
+        // La sesión de una desvelada ya se pagó con la desvelada: no se cobra al cerrar.
+        if (sesion.ClaveDesvelada.HasValue)
+        {
+            importeHoras = 0m;
+            importeExtras = 0m;
+        }
+
         var total = decimal.Round(
             importeHoras + importeExtras,
             2,

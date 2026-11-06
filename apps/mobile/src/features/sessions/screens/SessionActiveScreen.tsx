@@ -13,7 +13,7 @@ import {
   useRouteParams,
 } from '../../../navigation/NavigationContext';
 import { clock, pad2 } from '../../../utils/format';
-import { notify } from '../../../utils/alerts';
+import { confirmAction, notify } from '../../../utils/alerts';
 import {
   agregarControlesSesion,
   cambiarConsolaSesion,
@@ -32,7 +32,7 @@ import {
 
 
 export function SessionActiveScreen() {
-const { navigate } = useNavigation();
+const { navigate, switchTab } = useNavigation();
 const { consoleId, claveSesionJuego } = useRouteParams('SessionActive');
 const [monitoreoApi, setMonitoreoApi] =
   useState<MonitoreoSesionRespuestaDto | null>(null);
@@ -151,6 +151,42 @@ const alternarPausa = async () => {
   } finally {
     setAccionEnCurso(false);
   }
+};
+
+// Finalizar: si ya no hay nada que cobrar (pago previo o desvelada) solo cierra;
+// si hay saldo (tiempo abierto o controles extra) abre Registrar pago.
+const finalizarOCobrar = async () => {
+  if (!claveSesionJuego || bloqueoCierre.current || accionEnCurso) return;
+  bloqueoCierre.current = true;
+  setConsultandoCierre(true);
+  let cotizacion: CotizarCierreSesionRespuestaDto;
+  try {
+    cotizacion = await cotizarCierreSesion(claveSesionJuego);
+  } catch (error: unknown) {
+    notify('No se pudo consultar el cierre',
+      error instanceof Error ? error.message : 'Error al consultar el importe.');
+    return;
+  } finally {
+    bloqueoCierre.current = false;
+    setConsultandoCierre(false);
+  }
+  if (cotizacion.total > 0) {
+    navigate('RegisterPayment', { origen: 'sesion', claveSesionJuego });
+    return;
+  }
+  confirmAction('Finalizar sesión', 'La sesión ya está pagada. ¿Finalizar y liberar la consola?', 'Finalizar', () => {
+    void (async () => {
+      setAccionEnCurso(true);
+      try {
+        await finalizarSesion(claveSesionJuego, { metodoPago: 'Efectivo', totalConfirmado: 0, montoRecibido: 0 });
+        notify('Sesión finalizada', 'La consola quedó disponible.', () => switchTab('consolas'));
+      } catch (error: unknown) {
+        notify('No se pudo finalizar', error instanceof Error ? error.message : 'Intenta nuevamente.');
+      } finally {
+        setAccionEnCurso(false);
+      }
+    })();
+  });
 };
 
 const abrirCobro = async () => {
@@ -612,10 +648,7 @@ if (claveSesionJuego) {
       grow
       primary
       label={consultandoCierre ? 'Consultando...' : accionEnCurso ? 'Procesando...' : 'Finalizar'}
-      onPress={() => navigate('RegisterPayment', {
-  origen: 'sesion',
-  claveSesionJuego,
-})}
+      onPress={() => { void finalizarOCobrar(); }}
       disabled={
         !datos || !!errorMonitoreo || accionEnCurso || consultandoCierre ||
         cierreSinConfirmar || mostrarControles || mostrarCambio || cambioSinConfirmar || !['Activa', 'Pausada'].includes(datos.estadoSesion)

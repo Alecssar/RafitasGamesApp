@@ -33,6 +33,7 @@ export interface CotizarSesionRespuestaDto {
   precioControlesExtra: number;
   total: number | null;
   requierePagoPrevio: boolean;
+  montoAnticipo?: number | null;
 }
 
 async function procesarRespuesta(
