@@ -134,18 +134,14 @@ public sealed class CorteService : ICorteService
                 "Falta capturar el conteo final de algunos artículos.");
         }
 
-        // 4. Si ya había un precorte sin cerrar, se reemplaza por el nuevo.
-        var precortesAnteriores = await _context.Cortes
+        // 4. Si ya había un precorte sin cerrar, se ACTUALIZA ese mismo registro:
+        //    la base solo permite un corte por jornada (índice único en ClaveJornada).
+        var precorteAnterior = await _context.Cortes
             .Where(c =>
                 c.ClaveJornada == jornada.ClaveJornada &&
-                !c.Eliminado &&
                 c.FechaHoraConfirmacion == null)
-            .ToListAsync(cancellationToken);
-
-        foreach (var anterior in precortesAnteriores)
-        {
-            anterior.Eliminado = true;
-        }
+            .OrderByDescending(c => c.ClaveCorte)
+            .FirstOrDefaultAsync(cancellationToken);
 
         var conteosFinalesAnteriores = await _context.ConteosEquipo
             .Where(c =>
@@ -165,18 +161,16 @@ public sealed class CorteService : ICorteService
 
         var ahora = DateTime.UtcNow;
 
-        var corte = new Corte
-        {
-            ClaveJornada = jornada.ClaveJornada,
-            EfectivoEsperado = totales.EfectivoEsperado,
-            EfectivoContado = solicitud.EfectivoContado,
-            EfectivoFinalCaja = null,
-            FechaHoraPrecorte = ahora,
-            FechaHoraConfirmacion = null,
-            Eliminado = false
-        };
+        var corte = precorteAnterior ?? new Corte { ClaveJornada = jornada.ClaveJornada };
+        corte.EfectivoEsperado = totales.EfectivoEsperado;
+        corte.EfectivoContado = solicitud.EfectivoContado;
+        corte.EfectivoFinalCaja = null;
+        corte.FechaHoraPrecorte = ahora;
+        corte.FechaHoraConfirmacion = null;
+        corte.Eliminado = false;
 
-        _context.Cortes.Add(corte);
+        if (precorteAnterior is null)
+            _context.Cortes.Add(corte);
 
         foreach (var fila in conteo)
         {
