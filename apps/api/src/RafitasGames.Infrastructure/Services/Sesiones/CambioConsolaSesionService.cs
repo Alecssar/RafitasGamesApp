@@ -54,12 +54,12 @@ public sealed class CambioConsolaSesionService : ICambioConsolaSesionService
 
         var destinos = disponibles.Select(c =>
         {
-            // Un tipo desconocido nunca se anuncia como compatible.
-            var serieDestino = IntentarObtenerSerie(c.Tipo);
+            // El tipo lo decide el encargado: toda consola disponible es válida.
+            // Al moverse, la consola destino toma el tipo de la sesión (misma tarifa).
             return new ConsolaDestinoCambioDto(
-                c.ClaveConsola, c.NumeroConsola, c.Tipo,
-                serieDestino ?? "Desconocida",
-                serieDestino != null && EsCompatible(serieOrigen, serieDestino));
+                c.ClaveConsola, c.NumeroConsola, origen.Nombre,
+                serieOrigen,
+                true);
         }).ToList();
 
         return new OpcionesCambioConsolaRespuestaDto(
@@ -147,10 +147,8 @@ public sealed class CambioConsolaSesionService : ICambioConsolaSesionService
             .ToListAsync(cancellationToken);
         var tipoOrigen = tipos.SingleOrDefault(t => t.ClaveTipoConsola == origen.ClaveTipoConsola);
         var tipoDestino = tipos.SingleOrDefault(t => t.ClaveTipoConsola == destino.ClaveTipoConsola);
-        if (tipoOrigen is null || tipoDestino is null ||
-            !EsCompatible(ObtenerSerie(tipoOrigen.Nombre), ObtenerSerie(tipoDestino.Nombre)))
-            throw new CotizacionConflictoException(
-                "Solo se permite S a S, X a X o X a S. Nunca S a X.");
+        if (tipoOrigen is null)
+            throw new CotizacionConflictoException("Tipo de consola no reconocido.");
 
         var destinoConSesion = await _db.SesionesJuego.AsNoTracking().AnyAsync(s =>
             s.ClaveConsola == destino.ClaveConsola && !s.Eliminado &&
@@ -165,6 +163,8 @@ public sealed class CambioConsolaSesionService : ICambioConsolaSesionService
         sesion.ClaveConsola = destino.ClaveConsola;
         origen.ClaveEstadoConsola = Clave("Disponible");
         destino.ClaveEstadoConsola = Clave(estadoSesion);
+        // La consola destino se usa con el mismo tipo que eligió el encargado al iniciar.
+        destino.ClaveTipoConsola = origen.ClaveTipoConsola;
 
         await _db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);

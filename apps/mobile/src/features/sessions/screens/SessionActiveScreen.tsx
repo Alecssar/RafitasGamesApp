@@ -8,6 +8,7 @@ import { colors, fonts } from '../../../constants/theme';
 import { CONTROLS_MAX } from '../../../constants/business';
 import { AgregarControlesModal } from '../components/AgregarControlesModal';
 import { CambiarConsolaModal } from '../components/CambiarConsolaModal';
+import { obtenerConsolaPorClave, type ConsolaVista } from '../../consoles/services/consolasApi';
 import {
   useNavigation,
   useRouteParams,
@@ -33,6 +34,8 @@ import {
 
 export function SessionActiveScreen() {
 const { navigate, switchTab } = useNavigation();
+// Número y tipo reales de la consola (cambian si se mueve la sesión).
+const [infoConsola, setInfoConsola] = useState<ConsolaVista | null>(null);
 const { consoleId, claveSesionJuego } = useRouteParams('SessionActive');
 const [monitoreoApi, setMonitoreoApi] =
   useState<MonitoreoSesionRespuestaDto | null>(null);
@@ -579,10 +582,7 @@ if (claveSesionJuego) {
       </View>
       {datos && !errorMonitoreo && (
     <Card style={styles.info}>
-    <InfoField
-    label="Consola"
-    value={`Clave ${datos.claveConsola}`}
-    />
+    <ConsolaInfo claveConsola={datos.claveConsola} info={infoConsola} onInfo={setInfoConsola} />
     <InfoField
     label="Controles"
     value={`${datos.cantidadControles} de ${CONTROLS_MAX}`}
@@ -925,3 +925,27 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
 });
+
+/** Muestra "Consola 01 · Series X" consultando la consola actual de la sesión. */
+function ConsolaInfo({
+  claveConsola,
+  info,
+  onInfo,
+}: {
+  claveConsola: number;
+  info: ConsolaVista | null;
+  onInfo: (c: ConsolaVista | null) => void;
+}) {
+  useEffect(() => {
+    if (info?.claveConsola === claveConsola) return;
+    const control = new AbortController();
+    obtenerConsolaPorClave(claveConsola, control.signal).then(onInfo).catch(() => onInfo(null));
+    return () => control.abort();
+  }, [claveConsola, info, onInfo]);
+  return (
+    <InfoField
+      label="Consola"
+      value={info ? `Consola ${pad2(info.numeroConsola)} · ${info.type}` : `Consola ${claveConsola}`}
+    />
+  );
+}

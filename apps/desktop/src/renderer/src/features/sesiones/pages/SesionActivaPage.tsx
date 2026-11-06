@@ -256,7 +256,7 @@ export function SesionActivaPage({
           </div>
 
           <p className="text-xs font-semibold text-amber-500">
-            Cambio permitido S→S / X→X / X→S; nunca S→X. Tiempo abierto cobra al terminar.
+            Se puede cambiar a cualquier consola libre (conserva tiempo y tarifa). Tiempo abierto cobra al terminar.
           </p>
           {error && <p className="text-sm text-red-500">{error}</p>}
           {aviso && <p className="text-sm text-emerald-500">{aviso}</p>}
