@@ -54,8 +54,10 @@ export function NewOvernightScreen() {
 
   const [cliente, setCliente] = useState('');
   const [telefono, setTelefono] = useState('');
-  const [dia, setDia] = useState<string | null>(null);
-  const [hora, setHora] = useState<string | null>(null);
+  // Regla del negocio: la desvelada es siempre del día de hoy a las 21:00.
+  // Una desvelada para otro día la autoriza el dueño y se registra ese día.
+  const [dia] = useState<string | null>(() => dias[0].value);
+  const [hora] = useState<string | null>('21:00');
   const [items, setItems] = useState<Fila[]>([]);
   const [sheet, setSheet] = useState<Sheet>(null);
 
@@ -75,11 +77,6 @@ export function NewOvernightScreen() {
     obtenerConsolasParaDesvelada(control.signal)
       .then((lista) => {
         setConsolas(lista);
-        setItems((actual) =>
-          actual.length > 0 || lista.length === 0
-            ? actual
-            : [{ claveConsola: lista[0].claveConsola, personas: 1 }]
-        );
       })
       .catch((e: unknown) => {
         if (control.signal.aborted) return;
@@ -221,12 +218,8 @@ export function NewOvernightScreen() {
           />
         </View>
         <View style={styles.grid}>
-          <PickTile
-            label="Fecha"
-            value={dias.find((d) => d.value === dia)?.label ?? 'Seleccionar fecha'}
-            onPress={() => setSheet({ kind: 'date' })}
-          />
-          <PickTile label="Hora" value={hora ?? 'Seleccionar hora'} onPress={() => setSheet({ kind: 'hour' })} />
+          <PickTile label="Fecha" value="Hoy" />
+          <PickTile label="Hora" value="21:00" />
         </View>
       </Card>
 
@@ -337,9 +330,7 @@ export function NewOvernightScreen() {
         }
         onClose={() => setSheet(null)}
         onSelect={(v) => {
-          if (sheet?.kind === 'date') setDia(String(v));
-          else if (sheet?.kind === 'hour') setHora(String(v));
-          else if (sheet?.kind === 'console') {
+          if (sheet?.kind === 'console') {
             const index = sheet.index;
             setItems((lista) => lista.map((x, i) => (i === index ? { ...x, claveConsola: Number(v) } : x)));
           }
@@ -373,7 +364,7 @@ function InputTile({
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={colors.text}
-        keyboardType={phone ? 'phone-pad' : 'default'}
+        keyboardType={phone ? 'number-pad' : 'default'}
         maxLength={maxLength}
         style={styles.tileInput}
         accessibilityLabel={label}
@@ -382,9 +373,9 @@ function InputTile({
   );
 }
 
-function PickTile({ label, value, onPress }: { label: string; value: string; onPress: () => void }) {
+function PickTile({ label, value, onPress }: { label: string; value: string; onPress?: () => void }) {
   return (
-    <Pressable onPress={onPress} style={styles.tile} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`}>
+    <Pressable onPress={onPress} disabled={!onPress} style={styles.tile} accessibilityLabel={`${label}: ${value}`}>
       <Text style={styles.tileLabel}>{label}</Text>
       <Text style={styles.tileValue}>{value}</Text>
     </Pressable>
