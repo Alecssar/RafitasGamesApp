@@ -42,7 +42,8 @@ export interface CotizacionDesveladaDto {
   anticipoMinimo: number
 }
 
-export type FilaDesvelada = { claveConsola: number; cantidadPersonas: number }
+/** claveTipoConsola: Series S / X, lo elige el encargado (null = aún sin elegir). */
+export type FilaDesvelada = { claveConsola: number; cantidadPersonas: number; claveTipoConsola: number | null }
 
 // ---------- Llamadas ----------
 

@@ -118,7 +118,7 @@ export function NewReservationScreen() {
           label="Consola"
           value={consoleId}
           placeholder={available.length ? 'Seleccionar disponible' : 'Sin consolas disponibles'}
-          options={available.map((c) => ({ label: `Consola ${pad2(c.numeroConsola)} · ${c.type}`, value: c.claveConsola }))}
+          options={available.map((c) => ({ label: `Consola ${pad2(c.numeroConsola)}`, value: c.claveConsola }))}
           onChange={setConsoleId}
         />
         {errors.console ? <Text style={styles.error}>{errors.console}</Text> : null}

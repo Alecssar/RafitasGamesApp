@@ -218,7 +218,10 @@ export function ConsolasPage({
               <h2 className="text-lg font-semibold">{nombreConsola(consola.numeroConsola)}</h2>
               <StatusBadge tone={tones[estado]}>{estado}</StatusBadge>
             </div>
-            <p className="mt-2 text-sm text-muted-foreground">{consola.tipoConsola}</p>
+            {/* El tipo lo elige el encargado al iniciar: solo se muestra mientras está en uso. */}
+            <p className="mt-2 min-h-5 text-sm text-muted-foreground">
+              {estado === 'En uso' || estado === 'Pausada' ? consola.tipoConsola : ''}
+            </p>
             <p className="mt-2 min-h-7 text-2xl font-bold">
               {estado === 'Apartada' ? apartadoHora : (tiempo ?? '')}
             </p>

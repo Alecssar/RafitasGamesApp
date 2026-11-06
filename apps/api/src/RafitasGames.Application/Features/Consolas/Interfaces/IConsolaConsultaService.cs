@@ -15,6 +15,15 @@ public interface IConsolaConsultaService
         CancellationToken cancellationToken = default);
     Task<ConsolasResumenDto> ObtenerResumenAsync(
      CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// El encargado elige el tipo (Series S / X) al usar la consola, porque
+    /// las consolas físicas se pueden cambiar. Solo si está Disponible.
+    /// </summary>
+    Task<ConsolasDto> AsignarTipoAsync(
+        int claveConsola,
+        int claveTipoConsola,
+        CancellationToken cancellationToken = default);
 }
 
 

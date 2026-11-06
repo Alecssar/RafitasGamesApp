@@ -139,3 +139,36 @@ export async function obtenerConsolaPorClave(
 
   return adaptarConsola(dto as unknown as ConsolaApiDto);
 }
+
+// ---------- Tipo de consola (lo elige el encargado al usarla) ----------
+
+export interface TipoConsolaDto {
+  claveTipoConsola: number;
+  nombre: string;
+}
+
+export async function obtenerTiposConsola(signal?: AbortSignal): Promise<TipoConsolaDto[]> {
+  const r = await fetch(`${obtenerUrlBaseApi().replace(/\/+$/, '')}/api/configuracion/promociones/tipos-consola`, {
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+  if (!r.ok) throw new Error(`Error HTTP ${r.status}`);
+  return (await r.json()) as TipoConsolaDto[];
+}
+
+export async function asignarTipoConsola(claveConsola: number, claveTipoConsola: number): Promise<ConsolaVista> {
+  const r = await fetch(`${obtenerUrlBaseApi().replace(/\/+$/, '')}/api/consolas/${claveConsola}/tipo`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ claveTipoConsola }),
+  });
+  const datos: unknown = await r.json().catch(() => null);
+  if (!r.ok) {
+    const detalle = (datos as { detail?: string } | null)?.detail;
+    throw new Error(detalle ?? `Error HTTP ${r.status}`);
+  }
+  return adaptarConsola(datos as ConsolaApiDto);
+}
+
+/** "Xbox Series S" -> "Series S" */
+export const tipoCorto = (nombre: string): string => nombre.replace(/^Xbox\s+/i, '');

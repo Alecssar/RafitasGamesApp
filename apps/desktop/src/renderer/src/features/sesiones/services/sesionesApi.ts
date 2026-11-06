@@ -186,3 +186,20 @@ export const reloj = (total: number): string => {
     .map((n) => String(n).padStart(2, '0'))
     .join(':')
 }
+
+// ---------- Tipo de consola (lo elige el encargado al usarla) ----------
+
+export interface TipoConsolaDto {
+  claveTipoConsola: number
+  nombre: string
+}
+
+export const obtenerTiposConsola = (signal?: AbortSignal): Promise<TipoConsolaDto[]> =>
+  pedir<TipoConsolaDto[]>('/api/configuracion/promociones/tipos-consola', { signal })
+
+/** Solo se puede cambiar si la consola está Disponible. */
+export const asignarTipoConsola = (claveConsola: number, claveTipoConsola: number): Promise<ConsolaDto> =>
+  pedir<ConsolaDto>(`/api/consolas/${claveConsola}/tipo`, { method: 'POST', body: { claveTipoConsola } })
+
+/** "Xbox Series S" -> "Series S" */
+export const tipoCorto = (nombre: string): string => nombre.replace(/^Xbox\s+/i, '')

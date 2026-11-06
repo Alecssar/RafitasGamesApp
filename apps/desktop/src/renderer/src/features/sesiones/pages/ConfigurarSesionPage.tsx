@@ -4,6 +4,10 @@ import { DemoButton, PageHeader, Panel } from '@/components/ui/desktop-ui'
 import { cn } from '@/lib/utils'
 import { esCancelacion, mensajeError } from '@/lib/api'
 import {
+  asignarTipoConsola,
+  obtenerTiposConsola,
+  tipoCorto,
+  type TipoConsolaDto,
   cotizarSesion,
   dinero,
   nombreConsola,
@@ -55,6 +59,32 @@ export function ConfigurarSesionPage({
   const [controles, setControles] = useState(CONTROLES_INCLUIDOS)
   const [error, setError] = useState('')
   const [cotizando, setCotizando] = useState(false)
+  // Las consolas físicas pueden cambiar de S a X: el encargado elige el tipo cada vez.
+  const [tipos, setTipos] = useState<TipoConsolaDto[]>([])
+  const [tipo, setTipo] = useState<number | null>(null)
+  const [recargar, setRecargar] = useState(0)
+
+  useEffect(() => {
+    const control = new AbortController()
+    obtenerTiposConsola(control.signal)
+      .then(setTipos)
+      .catch(() => setTipos([]))
+    return () => control.abort()
+  }, [])
+
+  const elegirTipo = async (claveTipo: number): Promise<void> => {
+    if (clave === null) return
+    try {
+      const actualizada = await asignarTipoConsola(clave, claveTipo)
+      setConsolas((lista) => lista.map((c) => (c.claveConsola === actualizada.claveConsola ? actualizada : c)))
+      setTipo(claveTipo)
+      setIndice(0)
+      setRecargar((n) => n + 1)
+      setError('')
+    } catch (e) {
+      setError(mensajeError(e, 'No se pudo asignar el tipo de consola.'))
+    }
+  }
 
   // Consolas disponibles (y la que venga preseleccionada desde Apartados/Desveladas)
   useEffect(() => {
@@ -84,7 +114,7 @@ export function ConfigurarSesionPage({
         if (!esCancelacion(e)) setError(mensajeError(e, 'No se pudieron cargar las tarifas.'))
       })
     return () => control.abort()
-  }, [clave])
+  }, [clave, recargar])
 
   const consola = consolas.find((c) => c.claveConsola === clave) ?? null
   const deModalidad = useMemo(() => opciones.filter((o) => o.modalidad === modalidad), [opciones, modalidad])
@@ -109,6 +139,7 @@ export function ConfigurarSesionPage({
 
   const continuar = async (): Promise<void> => {
     if (cotizando) return
+    if (tipo === null) return setError('Elige si la consola es Series S o Series X.')
     if (!consola || !opcion) return setError('Selecciona consola y una opción vigente.')
     setCotizando(true)
     setError('')
@@ -146,17 +177,34 @@ export function ConfigurarSesionPage({
                 onChange={(e) => {
                   setClave(Number(e.target.value))
                   setIndice(0)
+                  setTipo(null)
                 }}
                 className={cn(campo, 'appearance-none outline-none [color-scheme:dark]')}
               >
                 {consolas.length === 0 && <option value="">Sin consolas disponibles</option>}
                 {consolas.map((c) => (
                   <option key={c.claveConsola} value={c.claveConsola}>
-                    {nombreConsola(c.numeroConsola)} · {c.tipoConsola}
+                    {nombreConsola(c.numeroConsola)}
                   </option>
                 ))}
               </select>
               <ChevronDown className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-muted-foreground" />
+            </div>
+          </div>
+
+          <div>
+            <p className={etiqueta}>Tipo de consola</p>
+            <div className="grid grid-cols-2 gap-3">
+              {tipos.map((t) => (
+                <button
+                  key={t.claveTipoConsola}
+                  type="button"
+                  onClick={() => void elegirTipo(t.claveTipoConsola)}
+                  className={claseModalidad(tipo === t.claveTipoConsola)}
+                >
+                  {tipoCorto(t.nombre)}
+                </button>
+              ))}
             </div>
           </div>
 

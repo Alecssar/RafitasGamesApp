@@ -317,7 +317,7 @@ export function ApartadosPage({
                 >
                   <span>
                     {consolaElegida
-                      ? `${nombreConsola(dosDigitos(consolaElegida.numeroConsola))} · ${consolaElegida.tipoConsola}`
+                      ? nombreConsola(dosDigitos(consolaElegida.numeroConsola))
                       : 'Seleccionar consola física'}
                   </span>
                   <FontAwesomeIcon
@@ -361,7 +361,6 @@ export function ApartadosPage({
                             >
                               <span>
                                 {nombreConsola(dosDigitos(c.numeroConsola))}
-                                <span className="ml-2 text-xs text-muted-foreground">{c.tipoConsola}</span>
                               </span>
                               <Disponibilidad
                                 ocupada={!!ocupada}

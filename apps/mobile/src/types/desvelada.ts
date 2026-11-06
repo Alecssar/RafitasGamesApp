@@ -46,6 +46,8 @@ export interface DesveladaDetalleApi {
 export interface DesveladaConsolaSolicitudApi {
   claveConsola: number;
   cantidadPersonas: number;
+  /** Tipo elegido por el encargado (Series S / X). */
+  claveTipoConsola?: number | null;
 }
 
 export interface CotizarDesveladaSolicitudApi {

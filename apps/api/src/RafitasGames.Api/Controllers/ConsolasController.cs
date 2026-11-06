@@ -63,4 +63,29 @@ public sealed class ConsolasController : ControllerBase
         return Ok(resumen);
     }
 
+    public sealed record AsignarTipoSolicitud(int ClaveTipoConsola);
+
+    /// <summary>El encargado elige si la consola se usa como Series S o Series X.</summary>
+    [HttpPost("{id:int}/tipo")]
+    [ProducesResponseType(typeof(ConsolasDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ConsolasDto>> AsignarTipo(
+        int id,
+        [FromBody] AsignarTipoSolicitud solicitud,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _consolaService.AsignarTipoAsync(id, solicitud.ClaveTipoConsola, cancellationToken));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: StatusCodes.Status404NotFound);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
+        }
+    }
 }

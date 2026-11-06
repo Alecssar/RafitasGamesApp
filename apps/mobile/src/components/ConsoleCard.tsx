@@ -18,16 +18,18 @@ export function ConsoleCard({ item, onPress }: { item: GameConsole; onPress: () 
   const tone = toneColors[consoleStatusTone[item.status]];
   // En pantallas angostas (~360 px) se reduce un poco el texto para que no se corte.
   const compact = useWindowDimensions().width < 380;
+  // El tipo (S / X) lo elige el encargado al iniciar; solo se muestra mientras está en uso.
+  const enUso = item.status === 'Ocupada' || item.status === 'Pausada';
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${consoleName(item.id)}, ${item.type}, ${item.status}`}
+      accessibilityLabel={`${consoleName(item.id)}, ${enUso ? `${item.type}, ` : ''}${item.status}`}
       style={({ pressed }) => [styles.card, compact && { paddingLeft: 7, paddingRight: 7 }, pressed && { backgroundColor: '#1C1D22' }]}
     >
       <View style={styles.texts}>
         <Text style={[styles.name, compact && { fontSize: 10 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-          {consoleName(item.id)} · {item.type}
+          {consoleName(item.id)}{enUso ? ` · ${item.type}` : ''}
         </Text>
         <Text style={[styles.status, compact && { fontSize: 10.5 }, { color: tone.fg }]}>{item.status}</Text>
       </View>

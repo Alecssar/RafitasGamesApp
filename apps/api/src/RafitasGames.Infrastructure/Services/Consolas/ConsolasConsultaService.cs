@@ -124,5 +124,33 @@ public sealed class ConsolasConsultaService : IConsolaConsultaService
         );
     }
 
+    public async Task<ConsolasDto> AsignarTipoAsync(
+        int claveConsola,
+        int claveTipoConsola,
+        CancellationToken cancellationToken = default)
+    {
+        var consola = await _context.Consolas
+            .FirstOrDefaultAsync(c => c.ClaveConsola == claveConsola && !c.Eliminado, cancellationToken)
+            ?? throw new KeyNotFoundException("Consola no encontrada.");
 
+        var tipoExiste = await _context.TiposConsola
+            .AnyAsync(t => t.ClaveTipoConsola == claveTipoConsola && !t.Eliminado, cancellationToken);
+        if (!tipoExiste)
+            throw new KeyNotFoundException("Tipo de consola no encontrado.");
+
+        if (consola.ClaveTipoConsola != claveTipoConsola)
+        {
+            var estado = await _context.EstadosConsola
+                .Where(e => e.ClaveEstadoConsola == consola.ClaveEstadoConsola)
+                .Select(e => e.Nombre)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (estado != "Disponible")
+                throw new InvalidOperationException("Solo se puede cambiar el tipo de una consola disponible.");
+
+            consola.ClaveTipoConsola = claveTipoConsola;
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        return (await ObtenerPorIdAsync(claveConsola, cancellationToken))!;
+    }
 }

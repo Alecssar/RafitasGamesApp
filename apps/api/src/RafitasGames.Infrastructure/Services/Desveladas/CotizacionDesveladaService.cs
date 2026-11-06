@@ -86,6 +86,28 @@ public sealed class CotizacionDesveladaService : ICotizacionDesveladaService
         if (consolas.Count != claves.Count)
             throw new KeyNotFoundException("Una o más consolas no existen.");
 
+        // El tipo (y por lo tanto la tarifa) lo elige el encargado en el formulario.
+        var tiposElegidos = solicitud.Consolas
+            .Where(c => c.ClaveTipoConsola.HasValue)
+            .ToDictionary(c => c.ClaveConsola, c => c.ClaveTipoConsola!.Value);
+        if (tiposElegidos.Count > 0)
+        {
+            var nombresTipo = await _context.TiposConsola
+                .AsNoTracking()
+                .Where(t => !t.Eliminado)
+                .ToDictionaryAsync(t => t.ClaveTipoConsola, t => t.Nombre, cancellationToken);
+            consolas = consolas
+                .Select(c =>
+                {
+                    if (!tiposElegidos.TryGetValue(c.ClaveConsola, out var tipo))
+                        return c;
+                    if (!nombresTipo.TryGetValue(tipo, out var nombre))
+                        throw new KeyNotFoundException("Tipo de consola no encontrado.");
+                    return c with { ClaveTipoConsola = tipo, TipoConsola = nombre };
+                })
+                .ToList();
+        }
+
 
         // La desvelada no compromete la consola: se registra aunque hoy esté Ocupada o Apartada.
 

@@ -3,7 +3,15 @@ import { Minus, Plus } from 'lucide-react'
 import { DemoButton, PageHeader, Panel } from '@/components/ui/desktop-ui'
 import { cn } from '@/lib/utils'
 import { esCancelacion, mensajeError } from '@/lib/api'
-import { dinero, nombreConsola, obtenerConsolas, type ConsolaDto } from '../../sesiones/services/sesionesApi'
+import {
+  dinero,
+  nombreConsola,
+  obtenerConsolas,
+  obtenerTiposConsola,
+  tipoCorto,
+  type ConsolaDto,
+  type TipoConsolaDto
+} from '../../sesiones/services/sesionesApi'
 import {
   cotizarDesvelada,
   fechaDesveladaHoy,
@@ -39,7 +47,16 @@ export function NuevaDesveladaPage({
   const [cotizacion, setCotizacion] = useState<CotizacionDesveladaDto | null>(null)
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
+  const [tipos, setTipos] = useState<TipoConsolaDto[]>([])
   const fecha = fechaDesveladaHoy()
+
+  useEffect(() => {
+    const control = new AbortController()
+    obtenerTiposConsola(control.signal)
+      .then(setTipos)
+      .catch(() => setTipos([]))
+    return () => control.abort()
+  }, [])
 
   // Todas las consolas físicas: la desvelada es aparte de las sesiones de ahora,
   // el backend solo rechaza las que ya estén en otra desvelada de esa noche.
@@ -54,9 +71,13 @@ export function NuevaDesveladaPage({
   }, [])
 
   // Total y anticipo mínimo los calcula la API
-  const clave = filas.map((f) => `${f.claveConsola}:${f.cantidadPersonas}`).join(',')
+  // Se cotiza cuando todas las consolas tienen tipo elegido.
+  const filasListas = filas.length > 0 && filas.every((f) => f.claveTipoConsola !== null)
+  const clave = filasListas
+    ? filas.map((f) => `${f.claveConsola}:${f.cantidadPersonas}:${f.claveTipoConsola}`).join(',')
+    : ''
   useEffect(() => {
-    if (filas.length === 0) return setCotizacion(null)
+    if (!filasListas) return setCotizacion(null)
     const control = new AbortController()
     cotizarDesvelada(fecha, filas, control.signal)
       .then((c) => {
@@ -77,7 +98,7 @@ export function NuevaDesveladaPage({
 
   const agregar = (): void => {
     const libre = consolas.find((c) => !usadas.has(c.claveConsola))
-    if (libre) setFilas([...filas, { claveConsola: libre.claveConsola, cantidadPersonas: 1 }])
+    if (libre) setFilas([...filas, { claveConsola: libre.claveConsola, cantidadPersonas: 1, claveTipoConsola: null }])
   }
   const cambiar = (i: number, cambio: Partial<FilaDesvelada>): void =>
     setFilas(filas.map((f, j) => (j === i ? { ...f, ...cambio } : f)))
@@ -88,6 +109,7 @@ export function NuevaDesveladaPage({
     if (!cliente.trim()) return setError('Escribe el nombre del cliente.')
     if (tel.length !== 10) return setError('El teléfono debe tener 10 dígitos.')
     if (filas.length === 0) return setError('Agrega al menos una consola física.')
+    if (!filasListas) return setError('Elige si cada consola es Series S o Series X.')
     if (!cotizacion) return setError('Espera a que se calcule el total.')
     setGuardando(true)
     setError('')
@@ -169,7 +191,20 @@ export function NuevaDesveladaPage({
                   </div>
                   <div className="grid gap-3 md:grid-cols-3">
                     <Caja etiqueta="Tipo de servicio">
-                      <p className="mt-1 text-sm font-semibold">{consola?.tipoConsola ?? '—'}</p>
+                      <select
+                        value={fila.claveTipoConsola ?? ''}
+                        onChange={(e) => cambiar(i, { claveTipoConsola: Number(e.target.value) })}
+                        className="mt-1 w-full appearance-none bg-transparent text-sm font-semibold outline-none [color-scheme:dark]"
+                      >
+                        <option value="" disabled>
+                          Elegir S / X
+                        </option>
+                        {tipos.map((t) => (
+                          <option key={t.claveTipoConsola} value={t.claveTipoConsola}>
+                            {tipoCorto(t.nombre)}
+                          </option>
+                        ))}
+                      </select>
                     </Caja>
                     <Caja etiqueta="Consola física específica">
                       <select
@@ -181,7 +216,7 @@ export function NuevaDesveladaPage({
                           .filter((c) => !usadas.has(c.claveConsola) || c.claveConsola === fila.claveConsola)
                           .map((c) => (
                             <option key={c.claveConsola} value={c.claveConsola}>
-                              {nombreConsola(c.numeroConsola)} · {c.tipoConsola}
+                              {nombreConsola(c.numeroConsola)}
                             </option>
                           ))}
                       </select>
