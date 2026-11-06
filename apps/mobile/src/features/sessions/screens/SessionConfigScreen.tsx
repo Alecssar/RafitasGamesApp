@@ -31,7 +31,7 @@ import {
 const MODES: SessionMode[] = ['Fijo', 'Promoción', 'Abierto'];
 
 export function SessionConfigScreen() {
-  const { consoleId } = useRouteParams('SessionConfig');
+  const { consoleId, claveDesvelada } = useRouteParams('SessionConfig');
 
   const { navigate } = useNavigation();
 
@@ -142,14 +142,15 @@ const onContinue = async () => {
     });
 
     navigate('SessionSummary', {
-      consoleId: consolaApi.claveConsola,
-      mode,
-      optionIndex,
-      controls,
-      cotizacion,
-      numeroConsola: consolaApi.numeroConsola,
-      tipoConsola: consolaApi.type,
-    });
+  consoleId: consolaApi.claveConsola,
+  mode,
+  optionIndex,
+  controls,
+  cotizacion,
+  numeroConsola: consolaApi.numeroConsola,
+  tipoConsola: consolaApi.type,
+  claveDesvelada,
+});
   } catch (error: unknown) {
     notify(
       'Error al cotizar',

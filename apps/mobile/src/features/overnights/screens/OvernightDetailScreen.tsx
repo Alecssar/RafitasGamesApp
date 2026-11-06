@@ -8,21 +8,30 @@ import { KeyValueRow } from '../../../components/Fields';
 import { ScreenContainer } from '../../../components/ScreenContainer';
 import { colors, fonts } from '../../../constants/theme';
 import { useNavigation, useRouteParams } from '../../../navigation/NavigationContext';
-import type { DesveladaDetalleApi } from '../../../types/desvelada';
+import type { DesveladaDetalleApi, DesveladaConsolaApi } from '../../../types/desvelada';
 import { notify } from '../../../utils/alerts';
 import { money } from '../../../utils/format';
 import { formatearFechaHora, obtenerDesveladaPorClave } from '../services/desveladasApi';
 import { confirmarDesvelada } from '../services/desveladasEscrituraApi';
 
 function resumenConsolas(d: DesveladaDetalleApi): string {
-  const personas = d.consolas.reduce((suma, c) => suma + c.cantidadPersonas, 0);
+  const personas = d.consolas.reduce(
+    (suma, c) => suma + c.cantidadPersonas,
+    0
+  );
+
   if (d.consolas.length === 1) {
     return `${personas} personas · ${d.consolas[0].tipoConsola}`;
   }
+
   return `${personas} personas · ${d.consolas.length} consolas`;
 }
 
-function etiquetaPago(indice: number, cantidad: number, saldo: number): string {
+function etiquetaPago(
+  indice: number,
+  cantidad: number,
+  saldo: number
+): string {
   if (indice === 0) return 'Anticipo';
   if (saldo <= 0 && indice === cantidad - 1) return 'Pago restante';
   return 'Pago';
@@ -41,6 +50,7 @@ export function OvernightDetailScreen() {
 
   useEffect(() => {
     const control = new AbortController();
+
     setD(undefined);
     setError(null);
 
@@ -48,7 +58,12 @@ export function OvernightDetailScreen() {
       .then(setD)
       .catch((e: unknown) => {
         if (control.signal.aborted) return;
-        setError(e instanceof Error ? e.message : 'No se pudo cargar la desvelada.');
+
+        setError(
+          e instanceof Error
+            ? e.message
+            : 'No se pudo cargar la desvelada.'
+        );
       });
 
     return () => control.abort();
@@ -58,9 +73,16 @@ export function OvernightDetailScreen() {
     return (
       <ScreenContainer title="Detalle de desvelada">
         <View style={styles.centro}>
-          <Text style={styles.mensaje}>No se pudo cargar la desvelada.</Text>
+          <Text style={styles.mensaje}>
+            No se pudo cargar la desvelada.
+          </Text>
+
           <Text style={styles.sub}>{error}</Text>
-          <PrimaryButton label="Reintentar" onPress={() => setIntento((n) => n + 1)} />
+
+          <PrimaryButton
+            label="Reintentar"
+            onPress={() => setIntento((n) => n + 1)}
+          />
         </View>
       </ScreenContainer>
     );
@@ -80,15 +102,23 @@ export function OvernightDetailScreen() {
   if (d === null) {
     return (
       <ScreenContainer title="Detalle de desvelada">
-        <Text style={styles.sub}>Esta desvelada no existe o fue eliminada.</Text>
+        <Text style={styles.sub}>
+          Esta desvelada no existe o fue eliminada.
+        </Text>
       </ScreenContainer>
     );
   }
 
   const folio = `DV-${String(d.claveDesvelada).padStart(4, '0')}`;
   const pendiente = d.estadoDesvelada === 'Pendiente';
+  const confirmada = d.estadoDesvelada === 'Confirmada';
   const pagadaCompleta = d.saldo <= 0;
-  const porcentaje = d.total > 0 ? Math.round((d.pagado / d.total) * 100) : 0;
+
+  const porcentaje =
+    d.total > 0
+      ? Math.round((d.pagado / d.total) * 100)
+      : 0;
+
   const falta = Math.max(0, d.anticipoMinimo - d.pagado);
 
   const nota = pagadaCompleta
@@ -98,21 +128,53 @@ export function OvernightDetailScreen() {
       : d.pagado > 0
         ? `Anticipo incompleto: faltan ${money(falta)}`
         : 'Sin pagos registrados';
+
   const colorNota = pagadaCompleta ? colors.green : colors.yellow;
 
-  const irAPagar = () => navigate('RegisterPayment', { overnightId: String(d.claveDesvelada) });
+  const irAPagar = () =>
+    navigate('RegisterPayment', {
+      overnightId: String(d.claveDesvelada),
+    });
+
+  // Abre M-04 con la consola y la desvelada seleccionadas.
+  const iniciarSesionDesdeDesvelada = (consola: DesveladaConsolaApi) => {
+    if (!confirmada) {
+      notify(
+        'Desvelada no confirmada',
+        'Primero debes confirmar la desvelada.'
+      );
+      return;
+    }
+
+    navigate('SessionConfig', {
+      consoleId: consola.claveConsola,
+      claveDesvelada: d.claveDesvelada,
+    });
+  };
 
   const onConfirmar = async () => {
     if (confirmando) return;
+
     setConfirmando(true);
+
     try {
       await confirmarDesvelada(d.claveDesvelada);
+
       setConfirmando(false);
-      notify('Desvelada confirmada', 'La consola asignada queda protegida desde la hora de inicio.');
+
+      notify(
+        'Desvelada confirmada',
+        'La consola asignada queda protegida desde la hora de inicio.'
+      );
+
       setIntento((n) => n + 1);
     } catch (e) {
       setConfirmando(false);
-      notify('No se pudo confirmar', e instanceof Error ? e.message : 'Error desconocido.');
+
+      notify(
+        'No se pudo confirmar',
+        e instanceof Error ? e.message : 'Error desconocido.'
+      );
     }
   };
 
@@ -122,38 +184,62 @@ export function OvernightDetailScreen() {
         <Text style={styles.folio}>
           {folio} · {d.estadoDesvelada}
         </Text>
+
         <Text style={styles.sub}>
           {resumenConsolas(d)} · {formatearFechaHora(d.fechaHoraProgramada)}
         </Text>
-        <Text style={styles.sub}>Cliente: {d.nombreCliente}</Text>
-        <Text style={styles.total}>Importe total: {money(d.total)}</Text>
+
+        <Text style={styles.sub}>
+          Cliente: {d.nombreCliente}
+        </Text>
+
+        <Text style={styles.total}>
+          Importe total: {money(d.total)}
+        </Text>
       </Card>
 
       <Card flat style={styles.section}>
         <Text style={styles.sectionTitle}>RESUMEN DE PAGOS</Text>
-        <KeyValueRow label="Pagado" value={money(d.pagado)} valueColor={colors.green} />
+
+        <KeyValueRow
+          label="Pagado"
+          value={money(d.pagado)}
+          valueColor={colors.green}
+        />
+
         <KeyValueRow
           label="Saldo restante"
           value={money(Math.max(0, d.saldo))}
           valueColor={pagadaCompleta ? colors.green : colors.yellow}
         />
-        <Text style={[styles.note, { color: colorNota }]}>{nota}</Text>
+
+        <Text style={[styles.note, { color: colorNota }]}>
+          {nota}
+        </Text>
       </Card>
 
       <Card flat style={styles.section}>
         <Text style={styles.sectionTitle}>HISTORIAL</Text>
+
         {d.pagos.map((p, i) => (
           <KeyValueRow
             key={p.clavePago}
             label={etiquetaPago(i, d.pagos.length, d.saldo)}
             value={`${money(p.montoPagado)} · ${p.metodoPago}${
-              p.estadoVerificacionTransferencia ? ` · Verificación: ${p.estadoVerificacionTransferencia}` : ''
+              p.estadoVerificacionTransferencia
+                ? ` · Verificación: ${p.estadoVerificacionTransferencia}`
+                : ''
             }`}
             valueColor={colors.green}
           />
         ))}
+
         {!pagadaCompleta ? (
-          <KeyValueRow label="Pago restante" value="Aún pendiente" valueColor={colors.yellow} />
+          <KeyValueRow
+            label="Pago restante"
+            value="Aún pendiente"
+            valueColor={colors.yellow}
+          />
         ) : null}
       </Card>
 
@@ -170,18 +256,68 @@ export function OvernightDetailScreen() {
 
         {pagadaCompleta ? (
           <View style={styles.paidBox}>
-            <Feather name="check" size={20} color={colors.green} />
-            <Text style={styles.paidText}>Sin saldo pendiente</Text>
+            <Feather
+              name="check"
+              size={20}
+              color={colors.green}
+            />
+
+            <Text style={styles.paidText}>
+              Sin saldo pendiente
+            </Text>
           </View>
         ) : (
           <PrimaryButton
-            label={pendiente && !d.anticipoCubierto ? 'Registrar anticipo' : 'Solicitar pago restante'}
+            label={
+              pendiente && !d.anticipoCubierto
+                ? 'Registrar anticipo'
+                : 'Solicitar pago restante'
+            }
             height={48}
             onPress={irAPagar}
           />
         )}
-        <Text style={styles.foot}>Reprogramación: solo Dueño y según requisitos.</Text>
+
+        <Text style={styles.foot}>
+          Reprogramación: solo Dueño y según requisitos.
+        </Text>
       </Card>
+
+      {/* NUEVA SECCIÓN: INICIAR SESIONES DESDE DESVELADAS */}
+      {confirmada ? (
+        <Card flat style={styles.section}>
+          <Text style={styles.sectionTitle}>
+            INICIAR SESIÓN
+          </Text>
+
+          <Text style={styles.sub}>
+            Selecciona la consola en la que deseas iniciar una sesión.
+          </Text>
+
+          {d.consolas.map((consola) => (
+            <View
+              key={consola.claveConsola}
+              style={styles.consoleBox}
+            >
+              <View style={styles.consoleInfo}>
+                <Text style={styles.consoleTitle}>
+                  Consola {consola.numeroConsola}
+                </Text>
+
+                <Text style={styles.sub}>
+                  {consola.tipoConsola} · {consola.cantidadPersonas} personas
+                </Text>
+              </View>
+
+              <PrimaryButton
+                label="Iniciar sesión"
+                height={44}
+                onPress={() => iniciarSesionDesdeDesvelada(consola)}
+              />
+            </View>
+          ))}
+        </Card>
+      ) : null}
     </ScreenContainer>
   );
 }
@@ -259,5 +395,20 @@ const styles = StyleSheet.create({
     fontFamily: fonts.lato,
     fontSize: 11,
     color: colors.textMuted,
+  },
+  consoleBox: {
+    gap: 10,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: colors.background,
+    marginTop: 6,
+  },
+  consoleInfo: {
+    gap: 4,
+  },
+  consoleTitle: {
+    fontFamily: fonts.latoBold,
+    fontSize: 14,
+    color: colors.text,
   },
 });

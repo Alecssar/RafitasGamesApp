@@ -1,5 +1,6 @@
 
 import { obtenerUrlBaseApi } from '../../../config/api';
+
 export interface OpcionSesionDto {
   modalidad: string;
   etiqueta: string;
@@ -9,6 +10,7 @@ export interface OpcionSesionDto {
   precioBase: number | null;
   precioHora: number | null;
 }
+
 export interface CotizarSesionSolicitudDto {
   claveConsola: number;
   modalidad: string;
@@ -16,6 +18,7 @@ export interface CotizarSesionSolicitudDto {
   duracionMinutos: number | null;
   clavePromocion: number | null;
 }
+
 export interface CotizarSesionRespuestaDto {
   claveConsola: number;
   modalidad: string;
@@ -31,22 +34,29 @@ export interface CotizarSesionRespuestaDto {
   total: number | null;
   requierePagoPrevio: boolean;
 }
+
 async function procesarRespuesta(
   respuesta: Response
 ): Promise<unknown> {
   const datos: unknown = await respuesta.json();
+
   if (!respuesta.ok) {
     let mensaje = `Error HTTP ${respuesta.status}`;
+
     if (datos !== null && typeof datos === 'object') {
       const problema = datos as { detail?: unknown };
+
       if (typeof problema.detail === 'string') {
         mensaje = problema.detail;
       }
     }
+
     throw new Error(mensaje);
   }
+
   return datos;
 }
+
 export async function obtenerOpcionesSesion(
   claveConsola: number,
   signal?: AbortSignal
@@ -54,7 +64,9 @@ export async function obtenerOpcionesSesion(
   if (!Number.isInteger(claveConsola) || claveConsola <= 0) {
     throw new Error('Identificador de consola inválido.');
   }
+
   const baseUrl = obtenerUrlBaseApi();
+
   const respuesta = await fetch(
     `${baseUrl}/api/sesiones/opciones/${claveConsola}`,
     {
@@ -65,17 +77,22 @@ export async function obtenerOpcionesSesion(
       signal,
     }
   );
+
   const datos = await procesarRespuesta(respuesta);
+
   if (!Array.isArray(datos)) {
     throw new Error('Formato de opciones inesperado.');
   }
+
   return datos as OpcionSesionDto[];
 }
+
 export async function cotizarSesion(
   solicitud: CotizarSesionSolicitudDto,
   signal?: AbortSignal
 ): Promise<CotizarSesionRespuestaDto> {
   const baseUrl = obtenerUrlBaseApi();
+
   const respuesta = await fetch(
     `${baseUrl}/api/sesiones/cotizacion`,
     {
@@ -88,11 +105,17 @@ export async function cotizarSesion(
       signal,
     }
   );
+
   const datos = await procesarRespuesta(respuesta);
-  if (datos === null || typeof datos !== 'object' ||
-      Array.isArray(datos)) {
+
+  if (
+    datos === null ||
+    typeof datos !== 'object' ||
+    Array.isArray(datos)
+  ) {
     throw new Error('Formato de cotización inesperado.');
   }
+
   return datos as CotizarSesionRespuestaDto;
 }
 
@@ -117,7 +140,9 @@ export async function obtenerMonitoreoSesion(
   if (!Number.isInteger(claveSesionJuego) || claveSesionJuego <= 0) {
     throw new Error('Identificador de sesión inválido.');
   }
+
   const baseUrl = obtenerUrlBaseApi();
+
   const respuesta = await fetch(
     `${baseUrl}/api/sesiones/${claveSesionJuego}/monitoreo`,
     {
@@ -128,13 +153,20 @@ export async function obtenerMonitoreoSesion(
       signal,
     }
   );
+
   const datos = await procesarRespuesta(respuesta);
-  if (datos === null || typeof datos !== 'object' ||
-      Array.isArray(datos)) {
+
+  if (
+    datos === null ||
+    typeof datos !== 'object' ||
+    Array.isArray(datos)
+  ) {
     throw new Error('Formato de monitoreo inesperado.');
   }
+
   return datos as MonitoreoSesionRespuestaDto;
 }
+
 export interface ConsultarSesionRespuestaDto {
   claveSesionJuego: number;
   claveConsola: number;
@@ -148,12 +180,14 @@ export interface ConsultarSesionRespuestaDto {
   fechaHoraInicioPausa: string | null;
   cantidadControles: number;
 }
+
 export async function pausarSesion(
   claveSesionJuego: number
 ): Promise<ConsultarSesionRespuestaDto> {
   if (!Number.isInteger(claveSesionJuego) || claveSesionJuego <= 0) {
     throw new Error('Identificador de sesión inválido.');
   }
+
   const respuesta = await fetch(
     `${obtenerUrlBaseApi()}/api/sesiones/${claveSesionJuego}/pausar`,
     {
@@ -161,14 +195,19 @@ export async function pausarSesion(
       headers: { Accept: 'application/json' },
     }
   );
-  return (await procesarRespuesta(respuesta)) as ConsultarSesionRespuestaDto;
+
+  return (
+    await procesarRespuesta(respuesta)
+  ) as ConsultarSesionRespuestaDto;
 }
+
 export async function reanudarSesion(
   claveSesionJuego: number
 ): Promise<ConsultarSesionRespuestaDto> {
   if (!Number.isInteger(claveSesionJuego) || claveSesionJuego <= 0) {
     throw new Error('Identificador de sesión inválido.');
   }
+
   const respuesta = await fetch(
     `${obtenerUrlBaseApi()}/api/sesiones/${claveSesionJuego}/reanudar`,
     {
@@ -176,7 +215,10 @@ export async function reanudarSesion(
       headers: { Accept: 'application/json' },
     }
   );
-  return (await procesarRespuesta(respuesta)) as ConsultarSesionRespuestaDto;
+
+  return (
+    await procesarRespuesta(respuesta)
+  ) as ConsultarSesionRespuestaDto;
 }
 
 export async function obtenerSesionActivaPorConsola(
@@ -186,6 +228,7 @@ export async function obtenerSesionActivaPorConsola(
   if (!Number.isInteger(claveConsola) || claveConsola <= 0) {
     throw new Error('Identificador de consola inválido.');
   }
+
   const respuesta = await fetch(
     `${obtenerUrlBaseApi()}/api/sesiones/activa/consola/${claveConsola}`,
     {
@@ -196,7 +239,9 @@ export async function obtenerSesionActivaPorConsola(
       signal,
     }
   );
+
   const datos = await procesarRespuesta(respuesta);
+
   if (
     datos === null ||
     typeof datos !== 'object' ||
@@ -204,9 +249,20 @@ export async function obtenerSesionActivaPorConsola(
   ) {
     throw new Error('Formato de sesión inesperado.');
   }
+
   return datos as ConsultarSesionRespuestaDto;
 }
-export type RegistrarSesionSolicitudDto = CotizarSesionSolicitudDto;
+
+// DTO independiente para registrar sesiones.
+// Permite relacionar una sesión con una desvelada.
+export interface RegistrarSesionSolicitudDto {
+  claveConsola: number;
+  modalidad: string;
+  cantidadControles: number;
+  duracionMinutos: number | null;
+  clavePromocion: number | null;
+  claveDesvelada?: number | null;
+}
 
 export interface RegistrarSesionRespuestaDto {
   claveSesionJuego: number;
@@ -234,7 +290,9 @@ export async function registrarSesion(
       body: JSON.stringify(solicitud),
     }
   );
+
   const datos = await procesarRespuesta(respuesta);
+
   if (
     datos === null ||
     typeof datos !== 'object' ||
@@ -244,8 +302,10 @@ export async function registrarSesion(
   ) {
     throw new Error('Formato de registro de sesión inesperado.');
   }
+
   return datos as RegistrarSesionRespuestaDto;
 }
+
 export interface CotizarCierreSesionRespuestaDto {
   claveSesionJuego: number;
   tiempoEfectivoSegundos: number;
@@ -273,7 +333,9 @@ export async function cotizarCierreSesion(
     { headers: { Accept: 'application/json' } }
   );
 
-  return await procesarRespuesta(respuesta) as CotizarCierreSesionRespuestaDto;
+  return await procesarRespuesta(
+    respuesta
+  ) as CotizarCierreSesionRespuestaDto;
 }
 
 export async function finalizarSesion(
@@ -283,6 +345,7 @@ export async function finalizarSesion(
   if (!Number.isInteger(claveSesionJuego) || claveSesionJuego <= 0) {
     throw new Error('Identificador de sesión inválido.');
   }
+
   const respuesta = await fetch(
     `${obtenerUrlBaseApi()}/api/sesiones/${claveSesionJuego}/finalizar`,
     {

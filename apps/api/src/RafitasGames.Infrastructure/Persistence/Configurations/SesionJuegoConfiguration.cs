@@ -35,5 +35,10 @@ public class SesionJuegoConfiguration : IEntityTypeConfiguration<SesionJuego>
             .WithMany()
             .HasForeignKey(e => e.ClaveJornada)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<Desvelada>()
+            .WithMany()
+            .HasForeignKey(e => e.ClaveDesvelada)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
