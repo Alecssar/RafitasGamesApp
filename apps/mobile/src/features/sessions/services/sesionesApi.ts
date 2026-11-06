@@ -132,6 +132,8 @@ export interface MonitoreoSesionRespuestaDto {
   tiempoEfectivoSegundos: number;
   tiempoRestanteSegundos: number | null;
   cantidadControles: number;
+  claveDesvelada?: number | null;
+  liberacionDesvelada?: string | null;
 }
 
 export async function obtenerMonitoreoSesion(

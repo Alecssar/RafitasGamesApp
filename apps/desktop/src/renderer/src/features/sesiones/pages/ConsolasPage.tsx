@@ -92,7 +92,7 @@ export function ConsolasPage({
                     consola,
                     estado: consola.estadoConsola === 'Pausada' ? 'Pausada' : 'En uso',
                     claveSesion: sesion.claveSesionJuego,
-                    tiempo: reloj(seg)
+                    tiempo: m.claveDesvelada ? 'Desvelada' : reloj(seg)
                   }
                 }
               } catch (e) {

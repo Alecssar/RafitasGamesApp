@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RafitasGames.Application.Features.Consolas.Dtos;
 using RafitasGames.Application.Features.Consolas.Interfaces;
 using RafitasGames.Infrastructure.Persistence;
+using RafitasGames.Infrastructure.Services.Desveladas;
 
 namespace RafitasGames.Infrastructure.Services.Consolas;
 
@@ -18,6 +19,9 @@ public sealed class ConsolasConsultaService : IConsolaConsultaService
     public async Task<IReadOnlyList<ConsolasDto>> ObtenerTodasAsync(
         CancellationToken cancellationToken = default)
     {
+        // Antes de mostrar el estado, se liberan las desveladas que ya terminaron (9:00 / domingo 12:00).
+        await LiberacionDesveladas.LiberarVencidasAsync(_context, cancellationToken);
+
         return await _context.Consolas
             .AsNoTracking()
             .Where(consola => !consola.Eliminado)

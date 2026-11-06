@@ -220,9 +220,13 @@ export function SesionActivaPage({
                 {pausada ? 'Reanudar' : 'Pausar'}
               </button>
             </div>
-            <p className="my-6 text-6xl font-extrabold tabular-nums">{datos ? reloj(segundos) : '--:--:--'}</p>
+            <p className="my-6 text-6xl font-extrabold tabular-nums">
+              {datos?.claveDesvelada ? 'Desvelada' : datos ? reloj(segundos) : '--:--:--'}
+            </p>
             <p className="text-xs text-muted-foreground">
-              {cuentaRegresiva ? 'Tiempo restante' : 'Tiempo transcurrido'} · Pausa detiene el tiempo
+              {datos?.claveDesvelada
+                ? `Se libera sola a las ${datos.liberacionDesvelada ? new Date(datos.liberacionDesvelada).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) : '9:00'} · ya pagada`
+                : `${cuentaRegresiva ? 'Tiempo restante' : 'Tiempo transcurrido'} · Pausa detiene el tiempo`}
             </p>
           </div>
 

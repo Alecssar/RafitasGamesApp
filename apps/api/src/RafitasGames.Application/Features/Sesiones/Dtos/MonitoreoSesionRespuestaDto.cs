@@ -16,5 +16,7 @@ public sealed record MonitoreoSesionRespuestaDto(
     long TiempoPausadoSegundosEstimado,
     long TiempoEfectivoSegundos,
     long? TiempoRestanteSegundos,
-    int CantidadControles
+    int CantidadControles,
+    int? ClaveDesvelada = null,
+    DateTime? LiberacionDesvelada = null
 );

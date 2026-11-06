@@ -4,6 +4,7 @@ using RafitasGames.Application.Features.Sesiones.Dtos;
 using RafitasGames.Application.Features.Sesiones.Exceptions;
 using RafitasGames.Application.Features.Sesiones.Interfaces;
 using RafitasGames.Infrastructure.Persistence;
+using RafitasGames.Infrastructure.Services.Desveladas;
 
 namespace RafitasGames.Infrastructure.Services.Sesiones;
 
@@ -36,6 +37,19 @@ public sealed class MonitoreoSesionService : IMonitoreoSesionService
         if (sesion.FechaHoraInicio is null)
             throw new CotizacionConflictoException(
                 "La sesión no tiene fecha de inicio.");
+
+        // Sesión de desvelada: sin reloj, se libera sola a la apertura del día siguiente.
+        DateTime? liberacionDesvelada = null;
+        if (sesion.ClaveDesvelada.HasValue)
+        {
+            var programada = await _context.Desveladas
+                .AsNoTracking()
+                .Where(d => d.ClaveDesvelada == sesion.ClaveDesvelada.Value)
+                .Select(d => (DateTime?)d.FechaHoraProgramada)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (programada.HasValue)
+                liberacionDesvelada = LiberacionDesveladas.HoraLiberacionUtc(programada.Value);
+        }
 
         var ahora = DateTime.UtcNow;
         var inicio = sesion.FechaHoraInicio.Value;
@@ -93,7 +107,9 @@ public sealed class MonitoreoSesionService : IMonitoreoSesionService
             pausado,
             efectivo,
             restante,
-            sesion.CantidadControles
+            sesion.CantidadControles,
+            sesion.ClaveDesvelada,
+            liberacionDesvelada
         );
     }
 }

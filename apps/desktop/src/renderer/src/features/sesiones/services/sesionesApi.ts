@@ -64,6 +64,8 @@ export interface MonitoreoDto {
   tiempoEfectivoSegundos: number
   tiempoRestanteSegundos: number | null
   cantidadControles: number
+  claveDesvelada?: number | null
+  liberacionDesvelada?: string | null
 }
 
 export interface CierreDto {

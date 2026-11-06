@@ -557,10 +557,14 @@ if (claveSesionJuego) {
               style={styles.timerBadge}
             />
             <Text style={styles.timer}>
-              {clock(segundos)}
+              {datos.claveDesvelada ? 'Desvelada' : clock(segundos)}
             </Text>
             <Text style={styles.caption}>
-              {pausadaApi
+              {datos.claveDesvelada
+                ? `SE LIBERA SOLA ${datos.liberacionDesvelada
+                    ? `A LAS ${new Date(datos.liberacionDesvelada).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}`
+                    : 'EN LA APERTURA'} · YA PAGADA`
+                : pausadaApi
                 ? 'PAUSADA · EL TIEMPO NO SE CONSUME'
                 : datos.tiempoRestanteSegundos === null
                   ? 'TIEMPO TRANSCURRIDO · ABIERTO'
