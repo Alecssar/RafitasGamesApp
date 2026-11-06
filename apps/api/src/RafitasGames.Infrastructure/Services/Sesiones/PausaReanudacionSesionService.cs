@@ -216,10 +216,15 @@ public sealed class PausaReanudacionSesionService
             throw new CotizacionConflictoException(
                 "La fecha de pausa es posterior a la fecha actual.");
         }
-        var minutosPausa = checked(
-            (int)Math.Ceiling((ahora - inicioPausa).TotalMinutes));
+        // La pausa se guarda exacta: los minutos completos en TiempoPausadoMinutos
+        // y los segundos sobrantes recorriendo el inicio. Antes se redondeaba hacia
+        // arriba al minuto y en pausas cortas el reloj regresaba al inicio.
+        var segundosPausa = (long)(ahora - inicioPausa).TotalSeconds;
+        var minutosPausa = checked((int)(segundosPausa / 60));
         sesion.TiempoPausadoMinutos = checked(
             sesion.TiempoPausadoMinutos + minutosPausa);
+        if (sesion.FechaHoraInicio is not null)
+            sesion.FechaHoraInicio = sesion.FechaHoraInicio.Value.AddSeconds(segundosPausa % 60);
         // 6. Reanudar sesión y consola.
         sesion.EstadoSesion = "Activa";
         sesion.FechaHoraInicioPausa = null;

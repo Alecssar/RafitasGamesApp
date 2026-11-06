@@ -86,6 +86,24 @@ public sealed class ControlesSesionService : IControlesSesionService
                 sesion.PrecioControlExtraAplicado = precio.Precio;
             }
             sesion.CantidadControles = cotizacion.CantidadResultante;
+            // Fijo / Promoción ya se pagaron por adelantado: el control extra se cobra
+            // en este momento (efectivo). En Tiempo abierto se suma al cierre.
+            if (sesion.ModalidadSesion != "Abierto" && cotizacion.ImporteAdicional > 0)
+            {
+                var metodo = solicitud.MetodoPago == "Transferencia" ? "Transferencia" : "Efectivo";
+                _context.Pagos.Add(new Pago
+                {
+                    ClaveJornada = sesion.ClaveJornada,
+                    ClaveSesionJuego = sesion.ClaveSesionJuego,
+                    ClaveDesvelada = null,
+                    MontoPagado = cotizacion.ImporteAdicional,
+                    MetodoPago = metodo,
+                    // La transferencia la verifica el dueño; el juego no se detiene.
+                    EstadoVerificacionTransferencia = metodo == "Transferencia" ? "Pendiente" : null,
+                    FechaHoraPago = DateTime.UtcNow,
+                    Eliminado = false
+                });
+            }
             await _context.SaveChangesAsync(cancellationToken);
             await transaccion.CommitAsync(cancellationToken);
             return new ConsultarSesionRespuestaDto(
@@ -129,9 +147,6 @@ public sealed class ControlesSesionService : IControlesSesionService
 
     private static void ValidarSesion(SesionJuego sesion, int cantidadAgregar)
     {
-        if (sesion.ModalidadSesion != "Abierto")
-            throw new CotizacionConflictoException(
-                "Agregar controles en Fijo/Promoción requiere integrar el cobro adicional previo.");
         if (sesion.FechaHoraFin is not null ||
             sesion.EstadoSesion is not ("Activa" or "Pausada"))
             throw new CotizacionConflictoException(

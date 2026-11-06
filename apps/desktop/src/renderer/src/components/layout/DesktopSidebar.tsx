@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import logoRafitas from '@/assets/logo-mini.png'
 
 export type DesktopPage = 'jornada' | 'consolas' | 'apartados' | 'desveladas'
 const links = [
@@ -43,8 +44,8 @@ export function DesktopSidebar({
           collapsed && 'justify-center px-0'
         )}
       >
-        <span className="grid size-10 shrink-0 place-items-center rounded-full border-2 border-primary text-primary">
-          <Gamepad2 />
+        <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-primary bg-black">
+          <img src={logoRafitas} alt="Rafitas Games" className="size-full scale-125 object-contain" />
         </span>
         {!collapsed && (
           <div>

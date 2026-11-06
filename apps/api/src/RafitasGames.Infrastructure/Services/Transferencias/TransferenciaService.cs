@@ -21,9 +21,21 @@ public sealed class TransferenciaService : ITransferenciaService
     public async Task<IReadOnlyList<TransferenciaDto>> ObtenerTodasAsync(
         CancellationToken cancellationToken = default)
     {
+        // Solo las transferencias de la jornada abierta (el día actual).
+        // Sin jornada abierta no se muestra ninguna.
+        var jornadaAbierta = await _context.Jornadas
+            .AsNoTracking()
+            .Where(j => !j.Eliminado && j.FechaHoraCierre == null)
+            .OrderByDescending(j => j.FechaHoraApertura)
+            .Select(j => (int?)j.ClaveJornada)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (jornadaAbierta is null)
+            return Array.Empty<TransferenciaDto>();
+
         var pagos = await _context.Pagos
             .AsNoTracking()
-            .Where(p => !p.Eliminado && p.MetodoPago == MetodoTransferencia)
+            .Where(p => !p.Eliminado && p.MetodoPago == MetodoTransferencia &&
+                        p.ClaveJornada == jornadaAbierta.Value)
             .OrderByDescending(p => p.FechaHoraPago)
             .ToListAsync(cancellationToken);
 
@@ -234,7 +246,9 @@ public sealed class TransferenciaService : ITransferenciaService
                 sesion.EstadoSesion = "Finalizada";
                 consola.ClaveEstadoConsola = claveEstadoDisponible.Value;
             }
-            else
+            // CASO 3: pago de controles extra con la sesión en curso (o ya cerrada):
+            // solo se verifica el pago, la sesión no cambia.
+            else if (sesion.EstadoSesion is not ("Activa" or "Pausada" or "Finalizada"))
             {
                 throw new InvalidOperationException(
                     "La sesión no está pendiente de una transferencia válida.");

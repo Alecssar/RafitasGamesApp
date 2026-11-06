@@ -1,7 +1,8 @@
 import { Feather } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Image,
+  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,11 +19,12 @@ import { PrimaryButton } from '../../../components/Buttons';
 import { BUSINESS_NAME } from '../../../constants/business';
 import { colors, fonts } from '../../../constants/theme';
 import { useDemoStore } from '../../../store/DemoStore';
+import { notify } from '../../../utils/alerts';
+import { mensajeError, obtenerEstadoClaves, verificarClave } from '../../more/services/masApi';
 
-// Imagen del hero exportada del Figma (M-01 · Iniciar sesión).
-// Para mayor nitidez, reemplazar assets/images/login-hero.png por una
-// exportación 3x del mismo frame con el mismo nombre.
-const hero = require('../../../../assets/images/login-hero.png');
+// Mismo logo y foto del login de escritorio, adaptados a móvil.
+const logo = require('../../../../assets/images/logo-rafitas.png');
+const portada = require('../../../../assets/images/login-portada.jpg');
 
 export function LoginScreen() {
   const { login } = useDemoStore();
@@ -31,36 +33,64 @@ export function LoginScreen() {
   const [code, setCode] = useState('');
   const [hidden, setHidden] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [validando, setValidando] = useState(false);
 
-  // Proporción del hero en Figma: 390 × 330.
-  const heroHeight = Math.round(Math.min(width, 520) * (330 / 390)) + insets.top;
+  const heroHeight = Math.round(Math.min(width, 520) * 0.82) + insets.top;
+  // Al escribir, se baja el contenido para que el teclado no tape el campo.
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const verCampo = () => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 250);
 
-  const onSubmit = () => {
-    // DEMO ONLY - reemplazar con autenticación API posteriormente
-    // (clave administrativa exclusiva del Dueño; intentos ilimitados, sin bloqueo).
+  // La app móvil es exclusiva del Dueño: solo entra con la clave del Dueño.
+  const onSubmit = async () => {
+    if (validando) return;
     if (code.trim().length === 0) {
       setError('Ingresa el código de acceso');
       return;
     }
     setError(null);
-    login();
+    setValidando(true);
+    try {
+      const estado = await obtenerEstadoClaves();
+      if (!estado.claveDuenoConfigurada) {
+        // Primera vez: todavía no hay clave guardada; se pide registrarla.
+        notify('Clave sin configurar', 'Aún no hay clave del Dueño. Regístrala en Más → Configuración → Seguridad.', login);
+        return;
+      }
+      const valida = await verificarClave('Dueño', code.trim());
+      if (!valida) {
+        setError('Código incorrecto');
+        return;
+      }
+      login();
+    } catch (e) {
+      setError(mensajeError(e, 'No se pudo conectar con la API.'));
+    } finally {
+      setValidando(false);
+    }
   };
 
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.root} behavior="padding">
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 32 }]}
         keyboardShouldPersistTaps="handled"
         bounces={false}
       >
-        <View style={[styles.heroWrap, { height: heroHeight }]}>
-          <Image source={hero} style={styles.hero} resizeMode="cover" accessibilityIgnoresInvertColors />
-        </View>
+        <ImageBackground
+          source={portada}
+          resizeMode="cover"
+          style={[styles.heroWrap, { height: heroHeight, paddingTop: insets.top }]}
+          imageStyle={styles.heroImage}
+        >
+          <View style={styles.heroShade} />
+          <Image source={logo} style={styles.logo} resizeMode="contain" accessibilityLabel={BUSINESS_NAME} />
+        </ImageBackground>
 
         <Text style={styles.title} accessibilityRole="header">
-          {BUSINESS_NAME}
+          {BUSINESS_NAME.toUpperCase()}
         </Text>
-        <Text style={styles.subtitle}>Ingresa el código para empezar</Text>
+        <Text style={styles.subtitle}>Ingresa el código, para avanzar</Text>
 
         <View style={styles.form}>
           <Text style={styles.label} nativeID="codeLabel">
@@ -77,7 +107,8 @@ export function LoginScreen() {
               autoCapitalize="none"
               autoCorrect={false}
               returnKeyType="go"
-              onSubmitEditing={onSubmit}
+              onSubmitEditing={() => void onSubmit()}
+              onFocus={verCampo}
               style={[styles.input, hidden && code.length > 0 && styles.inputHidden]}
               placeholder="•••••••"
               placeholderTextColor="#5E575A"
@@ -96,7 +127,7 @@ export function LoginScreen() {
           </View>
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
-          <PrimaryButton label="Ingresar" align="center" height={56} onPress={onSubmit} style={styles.button} labelStyle={styles.buttonText} />
+          <PrimaryButton label={validando ? "Validando…" : "Ingresar"} align="center" height={56} onPress={() => void onSubmit()} style={styles.button} labelStyle={styles.buttonText} />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -114,20 +145,32 @@ const styles = StyleSheet.create({
   heroWrap: {
     width: '100%',
     overflow: 'hidden',
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
-    backgroundColor: '#8E1210',
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    backgroundColor: '#0B0B0E',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  hero: {
-    width: '100%',
-    height: '100%',
+  heroImage: {
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+  },
+  // Oscurece la foto para que resalte el logo, como en escritorio.
+  heroShade: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(8,8,12,0.62)',
+  },
+  logo: {
+    width: '78%',
+    height: '62%',
   },
   title: {
-    marginTop: 32,
+    marginTop: 28,
     textAlign: 'center',
     fontFamily: fonts.montserratBold,
-    fontSize: 30,
-    lineHeight: 38,
+    fontSize: 32,
+    lineHeight: 40,
+    letterSpacing: 1,
     color: colors.red,
   },
   subtitle: {
@@ -139,7 +182,7 @@ const styles = StyleSheet.create({
     color: colors.textSoft,
   },
   form: {
-    marginTop: 56,
+    marginTop: 36,
     paddingHorizontal: 24,
   },
   label: {

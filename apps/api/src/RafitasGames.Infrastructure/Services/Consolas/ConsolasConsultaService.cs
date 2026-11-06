@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RafitasGames.Application.Features.Consolas.Dtos;
 using RafitasGames.Application.Features.Consolas.Interfaces;
 using RafitasGames.Infrastructure.Persistence;
+using RafitasGames.Infrastructure.Services.Desveladas;
 
 namespace RafitasGames.Infrastructure.Services.Consolas;
 
@@ -18,6 +19,9 @@ public sealed class ConsolasConsultaService : IConsolaConsultaService
     public async Task<IReadOnlyList<ConsolasDto>> ObtenerTodasAsync(
         CancellationToken cancellationToken = default)
     {
+        // Antes de mostrar el estado, se liberan las desveladas que ya terminaron (9:00 / domingo 12:00).
+        await LiberacionDesveladas.LiberarVencidasAsync(_context, cancellationToken);
+
         return await _context.Consolas
             .AsNoTracking()
             .Where(consola => !consola.Eliminado)
@@ -43,7 +47,12 @@ public sealed class ConsolasConsultaService : IConsolaConsultaService
                 resultado.consola.ClaveConsola,
                 resultado.consola.NumeroConsola,
                 resultado.tipo.Nombre,
-                resultado.estado.Nombre
+                resultado.estado.Nombre,
+                _context.SesionesJuego.Any(s =>
+                    s.ClaveConsola == resultado.consola.ClaveConsola &&
+                    !s.Eliminado &&
+                    s.ClaveDesvelada != null &&
+                    (s.EstadoSesion == "Activa" || s.EstadoSesion == "Pausada"))
             ))
             .ToListAsync(cancellationToken);
     }
@@ -78,7 +87,12 @@ public sealed class ConsolasConsultaService : IConsolaConsultaService
                 resultado.consola.ClaveConsola,
                 resultado.consola.NumeroConsola,
                 resultado.tipo.Nombre,
-                resultado.estado.Nombre
+                resultado.estado.Nombre,
+                _context.SesionesJuego.Any(s =>
+                    s.ClaveConsola == resultado.consola.ClaveConsola &&
+                    !s.Eliminado &&
+                    s.ClaveDesvelada != null &&
+                    (s.EstadoSesion == "Activa" || s.EstadoSesion == "Pausada"))
             ))
             .FirstOrDefaultAsync(cancellationToken);
     }
@@ -120,5 +134,33 @@ public sealed class ConsolasConsultaService : IConsolaConsultaService
         );
     }
 
+    public async Task<ConsolasDto> AsignarTipoAsync(
+        int claveConsola,
+        int claveTipoConsola,
+        CancellationToken cancellationToken = default)
+    {
+        var consola = await _context.Consolas
+            .FirstOrDefaultAsync(c => c.ClaveConsola == claveConsola && !c.Eliminado, cancellationToken)
+            ?? throw new KeyNotFoundException("Consola no encontrada.");
 
+        var tipoExiste = await _context.TiposConsola
+            .AnyAsync(t => t.ClaveTipoConsola == claveTipoConsola && !t.Eliminado, cancellationToken);
+        if (!tipoExiste)
+            throw new KeyNotFoundException("Tipo de consola no encontrado.");
+
+        if (consola.ClaveTipoConsola != claveTipoConsola)
+        {
+            var estado = await _context.EstadosConsola
+                .Where(e => e.ClaveEstadoConsola == consola.ClaveEstadoConsola)
+                .Select(e => e.Nombre)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (estado != "Disponible")
+                throw new InvalidOperationException("Solo se puede cambiar el tipo de una consola disponible.");
+
+            consola.ClaveTipoConsola = claveTipoConsola;
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        return (await ObtenerPorIdAsync(claveConsola, cancellationToken))!;
+    }
 }

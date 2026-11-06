@@ -11,5 +11,7 @@ public sealed record ConsolasDto(
     int ClaveConsola,
     int NumeroConsola,
     string TipoConsola,
-    string EstadoConsola
+    string EstadoConsola,
+    // true si la consola está ocupada por la sesión de una desvelada.
+    bool EnDesvelada
 );

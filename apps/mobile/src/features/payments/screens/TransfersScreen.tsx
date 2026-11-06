@@ -83,7 +83,9 @@ export function TransfersScreen() {
     <ScreenContainer title="Pagos / Transferencias">
       {transfers.length === 0 ? (
         <Card flat style={styles.vacio}>
-          <Text style={styles.vacioText}>Todavía no hay transferencias registradas.</Text>
+          <Text style={styles.vacioText}>
+            No hay transferencias de la jornada actual. Solo se muestran las del día con la caja abierta.
+          </Text>
         </Card>
       ) : (
         transfers.map((t) => (

@@ -80,3 +80,18 @@ export function horaLocal(iso: string): string {
   if (Number.isNaN(f.getTime())) return iso
   return `${String(f.getHours()).padStart(2, '0')}:${String(f.getMinutes()).padStart(2, '0')}`
 }
+
+/**
+ * Regla del local: sin jornada (turno) abierta no se registra nada nuevo.
+ * Devuelve el mensaje de error, o '' si la jornada está abierta.
+ */
+export async function revisarJornadaAbierta(): Promise<string> {
+  try {
+    await pedir('/api/caja/resumen')
+    return ''
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409)
+      return 'Primero abre la jornada en "Caja y cortes" (Apertura de jornada).'
+    return mensajeError(e, 'No se pudo revisar la jornada.')
+  }
+}

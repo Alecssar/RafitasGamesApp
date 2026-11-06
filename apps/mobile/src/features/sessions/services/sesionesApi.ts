@@ -33,6 +33,7 @@ export interface CotizarSesionRespuestaDto {
   precioControlesExtra: number;
   total: number | null;
   requierePagoPrevio: boolean;
+  montoAnticipo?: number | null;
 }
 
 async function procesarRespuesta(
@@ -131,6 +132,8 @@ export interface MonitoreoSesionRespuestaDto {
   tiempoEfectivoSegundos: number;
   tiempoRestanteSegundos: number | null;
   cantidadControles: number;
+  claveDesvelada?: number | null;
+  liberacionDesvelada?: string | null;
 }
 
 export async function obtenerMonitoreoSesion(
@@ -369,6 +372,7 @@ export interface AgregarControlesSolicitudDto {
   cantidadEsperada: number;
   cantidadAgregar: number;
   importeAdicionalConfirmado: number;
+  metodoPago?: 'Efectivo' | 'Transferencia';
 }
 
 export async function cotizarAgregarControles(

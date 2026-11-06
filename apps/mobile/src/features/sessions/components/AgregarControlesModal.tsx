@@ -14,6 +14,7 @@ type Props = {
   errorCotizacion: string | null;
   guardando: boolean;
   sesionModificable: boolean;
+  cobroInmediato?: boolean;
   onCambiarTotal: (total: number) => void;
   onGuardar: () => void;
   onCancelar: () => void;
@@ -31,6 +32,7 @@ export function AgregarControlesModal({
   errorCotizacion,
   guardando,
   sesionModificable,
+  cobroInmediato = false,
   onCambiarTotal,
   onGuardar,
   onCancelar,
@@ -112,7 +114,9 @@ export function AgregarControlesModal({
                 <View style={styles.cargoBloque}>
                   <Text style={styles.detalle}>Cargo adicional de este cambio</Text>
                   <Text style={styles.montoGrande}>{importeAdicional}</Text>
-                  <Text style={styles.detalle}>Se suma al cobro final de la sesión</Text>
+                  <Text style={styles.detalle}>
+                    {cobroInmediato ? 'Se cobra en este momento (efectivo)' : 'Se suma al cobro final de la sesión'}
+                  </Text>
                 </View>
                 <View style={styles.resumen}>
                   <Text style={styles.detalle}>Resumen</Text>

@@ -19,12 +19,18 @@ import {
   registrarDesvelada,
   type ConsolaOpcionApi,
 } from '../services/desveladasEscrituraApi';
+import { obtenerTiposConsola, tipoCorto, type TipoConsolaDto } from '../../consoles/services/consolasApi';
 
 const HOURS = ['21:00', '22:00', '23:00'];
 const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
-type Fila = { claveConsola: number; personas: number };
-type Sheet = { kind: 'date' } | { kind: 'hour' } | { kind: 'console'; index: number } | null;
+type Fila = { claveConsola: number; personas: number; tipo: number | null };
+type Sheet =
+  | { kind: 'date' }
+  | { kind: 'hour' }
+  | { kind: 'console'; index: number }
+  | { kind: 'tipo'; index: number }
+  | null;
 
 function construirDias(): { value: string; label: string }[] {
   const hoy = new Date();
@@ -54,8 +60,10 @@ export function NewOvernightScreen() {
 
   const [cliente, setCliente] = useState('');
   const [telefono, setTelefono] = useState('');
-  const [dia, setDia] = useState<string | null>(null);
-  const [hora, setHora] = useState<string | null>(null);
+  // Regla del negocio: la desvelada es siempre del día de hoy a las 21:00.
+  // Una desvelada para otro día la autoriza el dueño y se registra ese día.
+  const [dia] = useState<string | null>(() => dias[0].value);
+  const [hora] = useState<string | null>('21:00');
   const [items, setItems] = useState<Fila[]>([]);
   const [sheet, setSheet] = useState<Sheet>(null);
 
@@ -65,7 +73,15 @@ export function NewOvernightScreen() {
   const [guardando, setGuardando] = useState(false);
 
   const fechaIso = dia && hora ? aIsoUtc(dia, hora) : null;
-  const clave = items.map((i) => `${i.claveConsola}:${i.personas}`).join(',');
+  const [tipos, setTipos] = useState<TipoConsolaDto[]>([]);
+  useEffect(() => {
+    const control = new AbortController();
+    obtenerTiposConsola(control.signal).then(setTipos).catch(() => setTipos([]));
+    return () => control.abort();
+  }, []);
+  // Solo se cotiza cuando todas las consolas tienen tipo elegido.
+  const filasListas = items.length > 0 && items.every((i) => i.tipo !== null);
+  const clave = filasListas ? items.map((i) => `${i.claveConsola}:${i.personas}:${i.tipo}`).join(',') : '';
 
   // 1) Consolas físicas desde la API
   useEffect(() => {
@@ -75,11 +91,6 @@ export function NewOvernightScreen() {
     obtenerConsolasParaDesvelada(control.signal)
       .then((lista) => {
         setConsolas(lista);
-        setItems((actual) =>
-          actual.length > 0 || lista.length === 0
-            ? actual
-            : [{ claveConsola: lista[0].claveConsola, personas: 1 }]
-        );
       })
       .catch((e: unknown) => {
         if (control.signal.aborted) return;
@@ -91,7 +102,7 @@ export function NewOvernightScreen() {
 
   // 2) Cotización en el servidor: total y anticipo mínimo los calcula la API
   useEffect(() => {
-    if (!fechaIso || items.length === 0) {
+    if (!fechaIso || !filasListas) {
       setCotizacion(null);
       setErrorCotizacion(null);
       return undefined;
@@ -104,7 +115,7 @@ export function NewOvernightScreen() {
     cotizarDesvelada(
       {
         fechaHoraProgramada: fechaIso,
-        consolas: items.map((i) => ({ claveConsola: i.claveConsola, cantidadPersonas: i.personas })),
+        consolas: items.map((i) => ({ claveConsola: i.claveConsola, cantidadPersonas: i.personas, claveTipoConsola: i.tipo })),
       },
       control.signal
     )
@@ -142,14 +153,18 @@ export function NewOvernightScreen() {
 
   const consolaDe = (claveConsola: number) => consolas.find((c) => c.claveConsola === claveConsola);
   const nombreConsola = (c?: ConsolaOpcionApi) =>
-    c ? `Consola ${String(c.numeroConsola).padStart(2, '0')} · ${c.tipoConsola.replace('Xbox ', '')}` : 'Consola';
+    c ? `Consola ${String(c.numeroConsola).padStart(2, '0')}` : 'Consola';
+  const nombreTipo = (t: number | null) => {
+    const tipo = tipos.find((x) => x.claveTipoConsola === t);
+    return tipo ? tipoCorto(tipo.nombre) : 'Elegir tipo';
+  };
   const usadas = new Set(items.map((i) => i.claveConsola));
   const personasTotal = items.reduce((suma, i) => suma + i.personas, 0);
 
   const agregarConsola = () => {
     const siguiente = consolas.find((c) => !usadas.has(c.claveConsola));
     if (!siguiente) return;
-    setItems((lista) => [...lista, { claveConsola: siguiente.claveConsola, personas: 1 }]);
+    setItems((lista) => [...lista, { claveConsola: siguiente.claveConsola, personas: 1, tipo: null }]);
   };
 
   const onRegistrar = async () => {
@@ -164,6 +179,10 @@ export function NewOvernightScreen() {
       notify('Sin consolas', 'Agrega al menos una consola física.');
       return;
     }
+    if (!filasListas) {
+      notify('Falta el tipo', 'Elige si cada consola es Series S o Series X.');
+      return;
+    }
     if (cotizacion === null) {
       notify('No se puede registrar', errorCotizacion ?? 'Espera a que se calcule la cotización.');
       return;
@@ -175,7 +194,7 @@ export function NewOvernightScreen() {
         nombreCliente: cliente.trim(),
         telefonoCliente: tel,
         fechaHoraProgramada: fechaIso,
-        consolas: items.map((i) => ({ claveConsola: i.claveConsola, cantidadPersonas: i.personas })),
+        consolas: items.map((i) => ({ claveConsola: i.claveConsola, cantidadPersonas: i.personas, claveTipoConsola: i.tipo })),
       });
       setGuardando(false);
       notify(
@@ -194,7 +213,9 @@ export function NewOvernightScreen() {
       ? dias.map((d) => ({ label: d.label, value: d.value }))
       : sheet?.kind === 'hour'
         ? HOURS.map((h) => ({ label: h, value: h }))
-        : sheet?.kind === 'console'
+        : sheet?.kind === 'tipo'
+          ? tipos.map((t) => ({ label: tipoCorto(t.nombre), value: t.claveTipoConsola }))
+          : sheet?.kind === 'console'
           ? consolas.map((c) => ({
               label: nombreConsola(c),
               value: c.claveConsola,
@@ -221,12 +242,8 @@ export function NewOvernightScreen() {
           />
         </View>
         <View style={styles.grid}>
-          <PickTile
-            label="Fecha"
-            value={dias.find((d) => d.value === dia)?.label ?? 'Seleccionar fecha'}
-            onPress={() => setSheet({ kind: 'date' })}
-          />
-          <PickTile label="Hora" value={hora ?? 'Seleccionar hora'} onPress={() => setSheet({ kind: 'hour' })} />
+          <PickTile label="Fecha" value="Hoy" />
+          <PickTile label="Hora" value="21:00" />
         </View>
       </Card>
 
@@ -245,6 +262,17 @@ export function NewOvernightScreen() {
                   accessibilityLabel={`Cambiar ${nombreConsola(consola)}`}
                 >
                   <Text style={styles.consoleName}>{nombreConsola(consola)}</Text>
+                  <Feather name="chevron-down" size={13} color={colors.text} />
+                </Pressable>
+                <Pressable
+                  onPress={() => setSheet({ kind: 'tipo', index })}
+                  style={styles.consolePick}
+                  accessibilityRole="button"
+                  accessibilityLabel="Elegir tipo de consola"
+                >
+                  <Text style={[styles.consoleName, it.tipo === null && { color: colors.yellow }]}>
+                    {nombreTipo(it.tipo)}
+                  </Text>
                   <Feather name="chevron-down" size={13} color={colors.text} />
                 </Pressable>
                 <Pressable
@@ -324,7 +352,7 @@ export function NewOvernightScreen() {
 
       <OptionSheet<string | number>
         visible={sheet !== null}
-        title={sheet?.kind === 'date' ? 'Fecha' : sheet?.kind === 'hour' ? 'Hora' : 'Consola física'}
+        title={sheet?.kind === 'date' ? 'Fecha' : sheet?.kind === 'hour' ? 'Hora' : sheet?.kind === 'tipo' ? 'Tipo de consola' : 'Consola física'}
         options={opcionesSheet}
         value={
           sheet?.kind === 'date'
@@ -333,13 +361,16 @@ export function NewOvernightScreen() {
               ? hora
               : sheet?.kind === 'console'
                 ? items[sheet.index].claveConsola
-                : null
+                : sheet?.kind === 'tipo'
+                  ? items[sheet.index].tipo
+                  : null
         }
         onClose={() => setSheet(null)}
         onSelect={(v) => {
-          if (sheet?.kind === 'date') setDia(String(v));
-          else if (sheet?.kind === 'hour') setHora(String(v));
-          else if (sheet?.kind === 'console') {
+          if (sheet?.kind === 'tipo') {
+            const index = sheet.index;
+            setItems((lista) => lista.map((x, i) => (i === index ? { ...x, tipo: Number(v) } : x)));
+          } else if (sheet?.kind === 'console') {
             const index = sheet.index;
             setItems((lista) => lista.map((x, i) => (i === index ? { ...x, claveConsola: Number(v) } : x)));
           }
@@ -373,7 +404,7 @@ function InputTile({
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={colors.text}
-        keyboardType={phone ? 'phone-pad' : 'default'}
+        keyboardType={phone ? 'number-pad' : 'default'}
         maxLength={maxLength}
         style={styles.tileInput}
         accessibilityLabel={label}
@@ -382,9 +413,9 @@ function InputTile({
   );
 }
 
-function PickTile({ label, value, onPress }: { label: string; value: string; onPress: () => void }) {
+function PickTile({ label, value, onPress }: { label: string; value: string; onPress?: () => void }) {
   return (
-    <Pressable onPress={onPress} style={styles.tile} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`}>
+    <Pressable onPress={onPress} disabled={!onPress} style={styles.tile} accessibilityLabel={`${label}: ${value}`}>
       <Text style={styles.tileLabel}>{label}</Text>
       <Text style={styles.tileValue}>{value}</Text>
     </Pressable>

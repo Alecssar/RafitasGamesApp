@@ -16,8 +16,12 @@ import { notify } from '../../../utils/alerts';
 import { pad2 } from '../../../utils/format';
 
 import {
+  asignarTipoConsola,
   obtenerConsolaPorClave,
+  obtenerTiposConsola,
+  tipoCorto,
   type ConsolaVista,
+  type TipoConsolaDto,
 } from '../../consoles/services/consolasApi';
 
 import {
@@ -42,6 +46,33 @@ export function SessionConfigScreen() {
   const [opcionesApi, setOpcionesApi] = useState<OpcionSesionDto[]>([]);
   const [cargandoApi, setCargandoApi] = useState(true);
   const [errorApi, setErrorApi] = useState<string | null>(null);
+  // El tipo (Series S / X) lo elige el encargado: las consolas físicas pueden cambiar.
+  const [tipos, setTipos] = useState<TipoConsolaDto[]>([]);
+  const [tipoElegido, setTipoElegido] = useState<number | null>(null);
+
+  useEffect(() => {
+    const control = new AbortController();
+    obtenerTiposConsola(control.signal).then(setTipos).catch(() => setTipos([]));
+    return () => control.abort();
+  }, []);
+
+  const elegirTipo = async (claveTipo: number) => {
+    try {
+      const consola = await asignarTipoConsola(consoleId, claveTipo);
+      const opciones = await obtenerOpcionesSesion(consoleId);
+      setConsolaApi(consola);
+      setOpcionesApi(opciones);
+      setTipoElegido(claveTipo);
+      if (!claveDesvelada) {
+        setMode(null);
+        setOptionIndex(null);
+      } else {
+        setOptionIndex(opciones.some((o) => o.modalidad === 'Abierto') ? 0 : null);
+      }
+    } catch (error: unknown) {
+      notify('No se pudo asignar el tipo', error instanceof Error ? error.message : 'Intenta nuevamente.');
+    }
+  };
 
   useEffect(() => {
   const controller = new AbortController();
@@ -88,6 +119,16 @@ export function SessionConfigScreen() {
 
 
 
+// Una desvelada ya está pagada: su sesión se registra como tiempo abierto
+// sin cobro (el cierre devuelve $0), por eso no se ofrecen otras modalidades.
+const modosPermitidos: SessionMode[] = claveDesvelada ? ['Abierto'] : MODES;
+
+useEffect(() => {
+  if (!claveDesvelada || mode || opcionesApi.length === 0) return;
+  setMode('Abierto');
+  setOptionIndex(opcionesApi.some((o) => o.modalidad === 'Abierto') ? 0 : null);
+}, [claveDesvelada, mode, opcionesApi]);
+
 const options = useMemo(() => {
   if (!mode) return [];
 
@@ -115,6 +156,10 @@ const onContinue = async () => {
 
   if (consolaApi.status !== 'Disponible') {
     return notify('Consola no disponible', 'No se puede cotizar esta consola.');
+  }
+
+  if (tipoElegido === null) {
+    return notify('Falta información', 'Elige si la consola es Series S o Series X.');
   }
 
   if (!mode || optionIndex === null) {
@@ -174,7 +219,7 @@ const onContinue = async () => {
             : errorApi
             ? 'Error al consultar consola'
             : consolaApi
-            ? `${pad2(consolaApi.numeroConsola)} · ${consolaApi.type}`
+            ? `Consola ${pad2(consolaApi.numeroConsola)}`
             : 'Consola no disponible'}
           </Text>
         </View>
@@ -182,10 +227,19 @@ const onContinue = async () => {
 
         <View style={styles.gap} />
         <SelectField
+          label="Tipo de consola"
+          value={tipoElegido}
+          placeholder="Series S / Series X"
+          options={tipos.map((t) => ({ label: tipoCorto(t.nombre), value: t.claveTipoConsola }))}
+          onChange={(v) => void elegirTipo(v)}
+        />
+
+        <View style={styles.gap} />
+        <SelectField
           label="Modalidad"
           value={mode}
           placeholder="Fijo / Promoción / Abierto"
-          options={MODES.map((m) => ({
+          options={modosPermitidos.map((m) => ({
             label: m === 'Fijo' ? 'Fijo (tiempo normal)' : m === 'Abierto' ? 'Tiempo abierto' : 'Promoción',
             value: m,
           }))}

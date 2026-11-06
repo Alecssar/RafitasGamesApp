@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '../constants/theme';
@@ -19,6 +19,8 @@ interface Props {
 export function ScreenContainer({ title, subtitle, titleFont, padding = 18, children }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']}>
+      {/* Evita que el teclado tape los campos (por ejemplo, las claves). */}
+      <KeyboardAvoidingView style={styles.scroll} behavior="padding">
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.content, { paddingHorizontal: padding }]}
@@ -28,6 +30,7 @@ export function ScreenContainer({ title, subtitle, titleFont, padding = 18, chil
         <AppHeader title={title} subtitle={subtitle} titleFont={titleFont} />
         <View style={styles.body}>{children}</View>
       </ScrollView>
+      </KeyboardAvoidingView>
       <BottomNavigation />
     </SafeAreaView>
   );

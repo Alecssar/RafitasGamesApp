@@ -6,9 +6,6 @@ type Serie = 'S' | 'X'
 export type ConsolaDestino = { nombre: string; serie: Serie }
 
 
-// Permitido: S→S, X→X, X→S. Nunca S→X.
-const esCompatible = (actual: Serie, destino: Serie): boolean =>
-  !(actual === 'S' && destino === 'X')
 
 export function CambiarConsolaModal({
   actual,
@@ -66,7 +63,8 @@ export function CambiarConsolaModal({
 
         <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
           {disponibles.map((c) => {
-            const compatible = esCompatible(serieActual, c.serie)
+            // Cualquier consola libre sirve: el tipo lo decide el encargado.
+            const compatible = true
             const elegida = seleccion?.nombre === c.nombre
             return (
               <button
@@ -86,14 +84,13 @@ export function CambiarConsolaModal({
                     Disponible
                   </span>
                 </div>
-                <span className="mt-2 text-xs text-muted-foreground">Series {c.serie}</span>
               </button>
             )
           })}
         </div>
 
         <p className="mt-2 text-right text-[11px] text-muted-foreground">
-          Permitido: S+S / X+X / X+S. Nunca S+X.
+          La consola nueva se usa con el mismo tipo de la sesión (Series {serieActual}).
         </p>
 
         <div className="mt-4 flex gap-4">

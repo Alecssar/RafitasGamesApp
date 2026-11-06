@@ -8,6 +8,7 @@ import { colors, fonts } from '../../../constants/theme';
 import { useNavigation } from '../../../navigation/NavigationContext';
 import { pad2 } from '../../../utils/format';
 import { Cargando, ErrorCarga } from '../../cash/components/EstadoCarga';
+import { exigirCajaAbierta } from '../../cash/services/cajaApi';
 import {
   diaLocal,
   horaLocal,
@@ -58,7 +59,7 @@ export function ReservationsScreen() {
     <ScreenContainer title="Apartados">
       {apartados.length === 0 ? (
         <Card flat style={styles.vacio}>
-          <Text style={styles.vacioText}>Todavía no hay apartados registrados.</Text>
+          <Text style={styles.vacioText}>No hay apartados de hoy. Con la caja cerrada no se muestran.</Text>
         </Card>
       ) : (
         apartados.map((a) => {
@@ -78,7 +79,10 @@ export function ReservationsScreen() {
           );
         })
       )}
-      <PrimaryButton label="Nuevo apartado" onPress={() => navigate('NewReservation')} />
+      <PrimaryButton
+        label="Nuevo apartado"
+        onPress={() => void exigirCajaAbierta().then((ok) => ok && navigate('NewReservation'))}
+      />
     </ScreenContainer>
   );
 }

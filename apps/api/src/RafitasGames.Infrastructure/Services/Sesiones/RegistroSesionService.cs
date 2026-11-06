@@ -129,6 +129,13 @@ public sealed class RegistroSesionService : IRegistroSesionService
                     "No se puede iniciar la sesión porque la desvelada no está confirmada.");
             }
 
+            // La desvelada empieza a su hora (21:00); antes no se puede iniciar.
+            if (DateTime.UtcNow < desvelada.FechaHoraProgramada)
+            {
+                throw new CotizacionConflictoException(
+                    "La desvelada se puede iniciar a partir de las 21:00.");
+            }
+
             var consolaPerteneceADesvelada =
                 await _context.DetallesDesvelada
                     .AsNoTracking()
@@ -142,6 +149,21 @@ public sealed class RegistroSesionService : IRegistroSesionService
             {
                 throw new CotizacionConflictoException(
                     "La consola seleccionada no pertenece a esta desvelada.");
+            }
+
+            // Cada consola de la desvelada se inicia una sola vez.
+            var yaIniciada = await _context.SesionesJuego
+                .AsNoTracking()
+                .AnyAsync(
+                    s => s.ClaveDesvelada == solicitud.ClaveDesvelada.Value
+                         && s.ClaveConsola == consola.ClaveConsola
+                         && !s.Eliminado,
+                    cancellationToken);
+
+            if (yaIniciada)
+            {
+                throw new CotizacionConflictoException(
+                    "Esta consola ya inició su sesión de desvelada.");
             }
         }
 
@@ -408,7 +430,7 @@ public sealed class RegistroSesionService : IRegistroSesionService
             ClaveJornada = claveJornadaActual,
             ClaveSesionJuego = sesion.ClaveSesionJuego,
             ClaveDesvelada = null,
-            MontoPagado = montoBase,
+            MontoPagado = montoTotal,
             MetodoPago = "Efectivo",
             EstadoVerificacionTransferencia = null,
             FechaHoraPago = DateTime.UtcNow,

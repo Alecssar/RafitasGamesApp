@@ -1,3 +1,4 @@
+import { notify } from '../../../utils/alerts';
 import { obtenerUrlBaseApi } from '../../../config/api';
 
 // ---------- Tipos (iguales a los DTO del backend de Caja) ----------
@@ -279,4 +280,18 @@ export function leerMonto(texto: string): number {
 /** Mensaje legible de cualquier error. */
 export function mensajeError(e: unknown, porDefecto: string): string {
   return e instanceof Error && e.message ? e.message : porDefecto;
+}
+
+/**
+ * Regla del local: sin caja (jornada) abierta no se registra nada.
+ * Devuelve true si se puede continuar; si no, avisa y devuelve false.
+ */
+export async function exigirCajaAbierta(): Promise<boolean> {
+  try {
+    if (await obtenerResumenCaja()) return true;
+    notify('Caja cerrada', 'Primero abre la caja en Caja → Apertura de jornada.');
+  } catch (e) {
+    notify('No se pudo revisar la caja', mensajeError(e, 'Intenta nuevamente.'));
+  }
+  return false;
 }

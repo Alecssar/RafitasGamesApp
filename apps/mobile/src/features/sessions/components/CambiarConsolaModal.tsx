@@ -39,7 +39,7 @@ export function CambiarConsolaModal({
         <View style={styles.panel}>
           <ScrollView contentContainerStyle={styles.contenido} bounces={false}>
             <Text style={styles.titulo}>Cambiar consola</Text>
-            <Text style={styles.subtitulo}>Selecciona una consola de destino compatible</Text>
+            <Text style={styles.subtitulo}>Selecciona cualquier consola libre</Text>
             <View style={styles.separador} />
 
             {opciones && (
@@ -63,7 +63,7 @@ export function CambiarConsolaModal({
                 const habilitada = c.compatible && !guardando && sesionSinCambios;
                 return (
                   <Pressable key={c.claveConsola} accessibilityRole="button"
-                    accessibilityLabel={`Consola ${c.numeroConsola} Series ${c.serie}`}
+                    accessibilityLabel={`Consola ${c.numeroConsola}`}
                     accessibilityState={{ selected: elegida, disabled: !habilitada }}
                     disabled={!habilitada}
                     onPress={() => onSeleccionar(c.claveConsola)}
@@ -72,14 +72,12 @@ export function CambiarConsolaModal({
                       Consola {String(c.numeroConsola).padStart(2, '0')}
                     </Text>
                     <Text style={styles.disponible}>Disponible</Text>
-                    <Text style={styles.serie}>Series {c.serie}</Text>
-                    {!c.compatible && <Text style={styles.noCompatible}>No compatible</Text>}
                   </Pressable>
                 );
               })}
             </View>
             <Text style={styles.ayuda}>
-              Permitido: S→S / X→X / X→S. Nunca S→X.
+              La consola nueva se usa con el mismo tipo de la sesión ({`Series ${opciones?.serieActual ?? ''}`}).
             </Text>
             <Text style={styles.ayuda}>
               Se conserva el tiempo transcurrido, la pausa y la tarifa ya registrada.

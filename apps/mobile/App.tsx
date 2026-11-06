@@ -11,8 +11,12 @@ import React from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AlertHost } from './src/components/AlertHost';
 import { colors } from './src/constants/theme';
 import { AppNavigator } from './src/navigation/AppNavigator';
+import { usarAvisosPropios } from './src/utils/alerts';
+
+usarAvisosPropios();
 import { DemoStoreProvider } from './src/store/DemoStore';
 
 export default function App() {
@@ -31,6 +35,7 @@ export default function App() {
       {fontsLoaded ? (
         <DemoStoreProvider>
           <AppNavigator />
+          <AlertHost />
         </DemoStoreProvider>
       ) : (
         <View style={styles.loading}>

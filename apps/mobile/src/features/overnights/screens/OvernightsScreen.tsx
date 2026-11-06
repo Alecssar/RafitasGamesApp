@@ -8,6 +8,7 @@ import { colors, fonts } from '../../../constants/theme';
 import { useNavigation } from '../../../navigation/NavigationContext';
 import type { DesveladaResumenApi } from '../../../types/desvelada';
 import { formatearFechaHora, obtenerDesveladas } from '../services/desveladasApi';
+import { exigirCajaAbierta } from '../../cash/services/cajaApi';
 
 export function OvernightsScreen() {
   const { navigate } = useNavigation();
@@ -44,7 +45,7 @@ export function OvernightsScreen() {
           <Text style={styles.detalle}>Cargando desveladas…</Text>
         </View>
       ) : lista.length === 0 ? (
-        <Text style={styles.detalle}>Aún no hay desveladas registradas.</Text>
+        <Text style={styles.detalle}>No hay desveladas de hoy. Con la caja cerrada no se muestran.</Text>
       ) : (
         lista.map((d) => {
           const n = d.totalConsolas;
@@ -66,7 +67,10 @@ export function OvernightsScreen() {
         })
       )}
 
-      <PrimaryButton label="Nueva desvelada" onPress={() => navigate('NewOvernight')} />
+      <PrimaryButton
+        label="Nueva desvelada"
+        onPress={() => void exigirCajaAbierta().then((ok) => ok && navigate('NewOvernight'))}
+      />
     </ScreenContainer>
   );
 }

@@ -162,9 +162,12 @@ public sealed class FinalizacionSesionService : IFinalizacionSesionService
 
         if (sesion.EstadoSesion == "Pausada")
         {
-            var segundosPausaActual = (ahora - sesion.FechaHoraInicioPausa!.Value).TotalMinutes;
+            // Pausa exacta (ver PausaReanudacionSesionService).
+            var segundosPausaActual = (long)(ahora - sesion.FechaHoraInicioPausa!.Value).TotalSeconds;
             sesion.TiempoPausadoMinutos = checked(sesion.TiempoPausadoMinutos +
-                (int)Math.Ceiling(segundosPausaActual));
+                (int)(segundosPausaActual / 60));
+            if (sesion.FechaHoraInicio is not null)
+                sesion.FechaHoraInicio = sesion.FechaHoraInicio.Value.AddSeconds(segundosPausaActual % 60);
             sesion.FechaHoraInicioPausa = null;
         }
         // El monto registrado es el cargo real; el efectivo sobrante es cambio.
@@ -302,6 +305,15 @@ public sealed class FinalizacionSesionService : IFinalizacionSesionService
 
         var importeExtras =
             extras * (sesion.PrecioControlExtraAplicado ?? 0m);
+
+        // Fijo / Promoción: los extra se cobraron al pagar o al agregarlos.
+        // La sesión de una desvelada ya se pagó con la desvelada.
+        // En ambos casos no se cobra nada al cerrar.
+        if (sesion.ModalidadSesion != "Abierto" || sesion.ClaveDesvelada.HasValue)
+        {
+            importeHoras = 0m;
+            importeExtras = 0m;
+        }
 
         var total = decimal.Round(
             importeHoras + importeExtras,

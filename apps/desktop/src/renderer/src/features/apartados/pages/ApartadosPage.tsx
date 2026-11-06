@@ -4,7 +4,7 @@ import { faCalendar } from '@fortawesome/free-regular-svg-icons'
 import { faCircleChevronDown } from '@fortawesome/free-solid-svg-icons'
 import { DemoButton, PageHeader, Panel, StatCard } from '@/components/ui/desktop-ui'
 import { cn } from '@/lib/utils'
-import { esCancelacion, horaLocal, mensajeError } from '@/lib/api'
+import { esCancelacion, horaLocal, mensajeError, revisarJornadaAbierta } from '@/lib/api'
 import {
   atenderApartado,
   crearApartado,
@@ -138,7 +138,11 @@ function Disponibilidad({ texto, ocupada }: { texto: string; ocupada: boolean })
 }
 
 // ---------- Página principal ----------
-export function ApartadosPage(): React.JSX.Element {
+export function ApartadosPage({
+  onIniciarSesion
+}: {
+  onIniciarSesion?: (claveConsola: number) => void
+} = {}): React.JSX.Element {
   const [vista, setVista] = useState<Vista>('lista')
   const [apartados, setApartados] = useState<Apartado[]>([])
   const [consolas, setConsolas] = useState<ConsolaDto[]>([])
@@ -262,6 +266,8 @@ export function ApartadosPage(): React.JSX.Element {
           : `Apartado ${actualizado.id} liberado.`
       )
       setVista('lista')
+      // Al atender, el cliente ya llegó: se abre Configurar sesión con su consola.
+      if (estado === 'Atendido') onIniciarSesion?.(actualizado.claveConsola)
     } catch (e) {
       setError(mensajeError(e, 'No se pudo actualizar el apartado.'))
       void cargar()
@@ -311,7 +317,7 @@ export function ApartadosPage(): React.JSX.Element {
                 >
                   <span>
                     {consolaElegida
-                      ? `${nombreConsola(dosDigitos(consolaElegida.numeroConsola))} · ${consolaElegida.tipoConsola}`
+                      ? nombreConsola(dosDigitos(consolaElegida.numeroConsola))
                       : 'Seleccionar consola física'}
                   </span>
                   <FontAwesomeIcon
@@ -355,7 +361,6 @@ export function ApartadosPage(): React.JSX.Element {
                             >
                               <span>
                                 {nombreConsola(dosDigitos(c.numeroConsola))}
-                                <span className="ml-2 text-xs text-muted-foreground">{c.tipoConsola}</span>
                               </span>
                               <Disponibilidad
                                 ocupada={!!ocupada}
@@ -529,10 +534,10 @@ export function ApartadosPage(): React.JSX.Element {
             </tr>
           </thead>
           <tbody>
-            {!cargando && !errorCarga && apartados.length === 0 && (
+            {!cargando && !errorCarga && apartadosHoy.length === 0 && (
               <tr>
                 <td colSpan={3} className="px-3 py-6 text-center text-muted-foreground">
-                  Todavía no hay apartados registrados.
+                  No hay apartados registrados hoy.
                 </td>
               </tr>
             )}
@@ -543,7 +548,7 @@ export function ApartadosPage(): React.JSX.Element {
                 </td>
               </tr>
             )}
-            {apartados.map((item) => {
+            {apartadosHoy.map((item) => {
               const anillo = seleccionado === item.id && 'ring-2 ring-primary'
               return (
                 <tr
@@ -578,7 +583,13 @@ export function ApartadosPage(): React.JSX.Element {
           className="w-48"
           onClick={() => {
             setAviso('')
-            setVista('nuevo')
+            void revisarJornadaAbierta().then((msg) => {
+              if (msg) setErrorCarga(msg)
+              else {
+                setErrorCarga('')
+                setVista('nuevo')
+              }
+            })
           }}
         >
           Nuevo apartado
@@ -598,4 +609,4 @@ export function ApartadosPage(): React.JSX.Element {
       </div>
     </>
   )
-}
+}

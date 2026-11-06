@@ -42,6 +42,12 @@ RegisterPayment:
       origen: 'sesion';
       claveSesionJuego: number;
     };
+  /** Pago previo (Tiempo fijo / Promoción) antes de iniciar la sesión. */
+  SessionPayment: {
+    cotizacion: CotizarSesionRespuestaDto;
+    numeroConsola?: number;
+    tipoConsola?: string;
+  };
   Transfers: undefined;
   Reservations: undefined;
   NewReservation: undefined;
@@ -78,6 +84,7 @@ export const ROUTE_TAB: Record<RouteName, TabKey> = {
   SessionSummary: 'consolas',
   SessionActive: 'consolas',
   RegisterPayment: 'caja',
+  SessionPayment: 'consolas',
   Transfers: 'mas',
   Reservations: 'mas',
   NewReservation: 'mas',

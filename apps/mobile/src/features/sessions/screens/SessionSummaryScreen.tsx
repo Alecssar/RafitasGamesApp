@@ -53,11 +53,10 @@ export function SessionSummaryScreen() {
     notify('Error', 'No existe una cotización válida.');
     return;
   }
-  if (cotizacion.requierePagoPrevio) {
-    notify(
-      'Pago previo requerido',
-      'Esta modalidad requiere integrar primero el cobro de Caja.'
-    );
+  // Tiempo fijo y Promoción se cobran antes de iniciar (M-07).
+  // La desvelada ya se pagó, así que nunca pasa por aquí.
+  if (cotizacion.requierePagoPrevio && !claveDesvelada) {
+    navigate('SessionPayment', { cotizacion, numeroConsola, tipoConsola });
     return;
   }
   registroEnCurso.current = true;
@@ -67,8 +66,8 @@ export function SessionSummaryScreen() {
   claveConsola: cotizacion.claveConsola,
   modalidad: cotizacion.modalidad,
   cantidadControles: cotizacion.cantidadControles,
-  duracionMinutos: cotizacion.duracionMinutos,
-  clavePromocion: cotizacion.clavePromocion,
+  duracionMinutos: cotizacion.modalidad === 'Fijo' ? cotizacion.duracionMinutos : null,
+  clavePromocion: cotizacion.modalidad === 'Promoción' ? cotizacion.clavePromocion : null,
   claveDesvelada: claveDesvelada ?? null,
 });
     navigate('SessionActive', {
@@ -116,6 +115,8 @@ export function SessionSummaryScreen() {
         value={
           !cotizacion
           ? 'Cotización no disponible'
+          : claveDesvelada
+          ? 'Cubierto por la desvelada'
           : cotizacion.requierePagoPrevio
           ? 'Previo requerido'
           : 'Según tiempo consumido'
@@ -128,7 +129,7 @@ export function SessionSummaryScreen() {
       label={
       registrando
       ? 'Iniciando sesión...'
-      : cotizacion?.requierePagoPrevio
+      : cotizacion?.requierePagoPrevio && !claveDesvelada
         ? 'Registrar pago'
         : 'Iniciar sesión'
       }

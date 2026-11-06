@@ -70,7 +70,6 @@ export function ReservationDetailScreen() {
   }
 
   const vigente = r.estado === 'Vigente';
-  const tipo = r.tipoConsola.replace('Xbox ', '');
 
   const onAccept = async () => {
     setGuardando(true);
@@ -93,7 +92,7 @@ export function ReservationDetailScreen() {
         <SectionLabel>INFORMACIÓN REGISTRADA · SOLO LECTURA</SectionLabel>
         <InfoField label="Cliente" value={r.nombreCliente} />
         <InfoField label="Teléfono" value={r.telefonoCliente} />
-        <InfoField label="Consola" value={`${pad2(r.numeroConsola)} · ${tipo}`} />
+        <InfoField label="Consola" value={`Consola ${pad2(r.numeroConsola)}`} />
         <InfoField label="Hora" value={`${diaLocal(r.fechaHoraReservada)} · ${horaLocal(r.fechaHoraReservada)}`} />
         <InfoField label="Tolerancia" value={`${r.toleranciaMinutos} minutos`} />
         <InfoField label="Estado" value={r.estado} valueColor={vigente ? colors.green : colors.yellow} />

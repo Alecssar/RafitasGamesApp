@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Card } from '../../../components/Card';
 import { InfoField } from '../../../components/Fields';
 import { ScreenContainer } from '../../../components/ScreenContainer';
@@ -8,12 +8,13 @@ import { colors, fonts } from '../../../constants/theme';
 import { CONTROLS_MAX } from '../../../constants/business';
 import { AgregarControlesModal } from '../components/AgregarControlesModal';
 import { CambiarConsolaModal } from '../components/CambiarConsolaModal';
+import { obtenerConsolaPorClave, type ConsolaVista } from '../../consoles/services/consolasApi';
 import {
   useNavigation,
   useRouteParams,
 } from '../../../navigation/NavigationContext';
 import { clock, pad2 } from '../../../utils/format';
-import { notify } from '../../../utils/alerts';
+import { confirmAction, notify } from '../../../utils/alerts';
 import {
   agregarControlesSesion,
   cambiarConsolaSesion,
@@ -32,10 +33,22 @@ import {
 
 
 export function SessionActiveScreen() {
-const { navigate } = useNavigation();
+const { navigate, switchTab } = useNavigation();
+
+// Número y tipo reales de la consola (cambian si se mueve la sesión).
+const [infoConsola, setInfoConsola] = useState<ConsolaVista | null>(null);
 const { consoleId, claveSesionJuego } = useRouteParams('SessionActive');
 const [monitoreoApi, setMonitoreoApi] =
   useState<MonitoreoSesionRespuestaDto | null>(null);
+const [desfase, setDesfase] = useState(0);
+// Cada respuesta nueva de la API reinicia el desfase; mientras la sesión
+// está activa, el reloj avanza cada segundo sin esperar la siguiente consulta.
+useEffect(() => {
+  setDesfase(0);
+  if (monitoreoApi?.estadoSesion !== 'Activa' || monitoreoApi?.claveDesvelada) return;
+  const id = setInterval(() => setDesfase((d) => d + 1), 1000);
+  return () => clearInterval(id);
+}, [monitoreoApi]);
 const [errorMonitoreo, setErrorMonitoreo] =
   useState<string | null>(null);
 const [accionEnCurso, setAccionEnCurso] = useState(false);
@@ -153,6 +166,42 @@ const alternarPausa = async () => {
   }
 };
 
+// Finalizar: si ya no hay nada que cobrar (pago previo o desvelada) solo cierra;
+// si hay saldo (tiempo abierto o controles extra) abre Registrar pago.
+const finalizarOCobrar = async () => {
+  if (!claveSesionJuego || bloqueoCierre.current || accionEnCurso) return;
+  bloqueoCierre.current = true;
+  setConsultandoCierre(true);
+  let cotizacion: CotizarCierreSesionRespuestaDto;
+  try {
+    cotizacion = await cotizarCierreSesion(claveSesionJuego);
+  } catch (error: unknown) {
+    notify('No se pudo consultar el cierre',
+      error instanceof Error ? error.message : 'Error al consultar el importe.');
+    return;
+  } finally {
+    bloqueoCierre.current = false;
+    setConsultandoCierre(false);
+  }
+  if (cotizacion.total > 0) {
+    navigate('RegisterPayment', { origen: 'sesion', claveSesionJuego });
+    return;
+  }
+  confirmAction('Finalizar sesión', 'La sesión ya está pagada. ¿Finalizar y liberar la consola?', 'Finalizar', () => {
+    void (async () => {
+      setAccionEnCurso(true);
+      try {
+        await finalizarSesion(claveSesionJuego, { metodoPago: 'Efectivo', totalConfirmado: 0, montoRecibido: 0 });
+        notify('Sesión finalizada', 'La consola quedó disponible.', () => switchTab('consolas'));
+      } catch (error: unknown) {
+        notify('No se pudo finalizar', error instanceof Error ? error.message : 'Intenta nuevamente.');
+      } finally {
+        setAccionEnCurso(false);
+      }
+    })();
+  });
+};
+
 const abrirCobro = async () => {
   if (!claveSesionJuego || !monitoreoApi ||
       !['Activa', 'Pausada'].includes(monitoreoApi.estadoSesion) ||
@@ -247,7 +296,6 @@ const abrirAgregarControles = () => {
       errorMonitoreo || accionEnCurso || consultandoCierre || mostrarCobro ||
       cierreSinConfirmar || controlesSinConfirmar || mostrarControles || mostrarCambio || cambioSinConfirmar ||
       !['Activa', 'Pausada'].includes(datos.estadoSesion) ||
-      datos.modalidad !== 'Abierto' ||
       !Number.isInteger(datos.cantidadControles) ||
       datos.cantidadControles >= CONTROLS_MAX) return;
   // Igual que Desktop, el selector inicia en la cantidad actual.
@@ -333,9 +381,32 @@ useEffect(() => {
 }, [mostrarControles, claveSesionJuego, cantidadAgregar,
     monitoreoApi?.cantidadControles, monitoreoApi?.estadoSesion, controlesAlAbrir]);
 
-const confirmarAgregarControles = async () => {
+// Fijo / Promoción: antes de agregar, se cobran los controles extra (efectivo o transferencia).
+// Tiempo abierto: se agregan y se suman al cobro final. El reloj nunca se detiene.
+const confirmarAgregarControles = () => {
   const cotizacion = cotizacionControles;
-  if (!claveSesionJuego || !cotizacion || !mostrarControles ||
+  const datos = monitoreoApi;
+  if (!cotizacion || !datos) return;
+  if (datos.modalidad === 'Abierto' || cotizacion.importeAdicional <= 0) {
+    void agregarControlesConPago();
+    return;
+  }
+  // Se cierra la ventana de controles para que el cobro se vea encima.
+  setMostrarControles(false);
+  Alert.alert(
+    `Cobrar $${cotizacion.importeAdicional.toFixed(2)}`,
+    `${cotizacion.cantidadAgregar} control(es) extra. ¿Cómo paga el cliente? El tiempo sigue corriendo.`,
+    [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Efectivo', onPress: () => void agregarControlesConPago('Efectivo') },
+      { text: 'Transferencia', onPress: () => void agregarControlesConPago('Transferencia') },
+    ]
+  );
+};
+
+const agregarControlesConPago = async (metodoPago?: 'Efectivo' | 'Transferencia') => {
+  const cotizacion = cotizacionControles;
+  if (!claveSesionJuego || !cotizacion ||
       accionEnCurso || bloqueoControles.current ||
       monitoreoApi?.cantidadControles !== cotizacion.cantidadActual ||
       controlesAlAbrir !== cotizacion.cantidadActual ||
@@ -348,6 +419,7 @@ const confirmarAgregarControles = async () => {
       cantidadEsperada: cotizacion.cantidadActual,
       cantidadAgregar: cotizacion.cantidadAgregar,
       importeAdicionalConfirmado: cotizacion.importeAdicional,
+      metodoPago,
     });
     if (actualizada.cantidadControles !== cotizacion.cantidadResultante)
       throw new Error('La API no confirmó la nueva cantidad de controles.');
@@ -360,7 +432,11 @@ const confirmarAgregarControles = async () => {
     notify('Controles actualizados',
       `La sesión ahora tiene ${actualizada.cantidadControles} controles. ` +
       `Cargo adicional: $${cotizacion.importeAdicional.toFixed(2)}, ` +
-      'incluido en el cobro final.');
+      (actualizada.modalidadSesion === 'Abierto'
+        ? 'incluido en el cobro final.'
+        : metodoPago === 'Transferencia'
+          ? 'pagado por transferencia (pendiente de verificar por el dueño).'
+          : 'cobrado en efectivo y registrado en caja.'));
   } catch (error: unknown) {
     // Si se perdió la respuesta, comprobamos el nuevo estado antes de repetir un POST.
     try {
@@ -505,8 +581,11 @@ if (claveSesionJuego) {
     ? monitoreoApi
     : null;
   const pausadaApi = datos?.estadoSesion === 'Pausada';
+  // Entre consultas a la API (cada 5 s) el reloj avanza segundo a segundo.
   const segundos = datos
-    ? datos.tiempoRestanteSegundos ?? datos.tiempoEfectivoSegundos
+    ? datos.tiempoRestanteSegundos !== null
+      ? Math.max(0, datos.tiempoRestanteSegundos - desfase)
+      : datos.tiempoEfectivoSegundos + desfase
     : 0;
   return (
     <ScreenContainer title="Detalle de sesión activa">
@@ -520,10 +599,14 @@ if (claveSesionJuego) {
               style={styles.timerBadge}
             />
             <Text style={styles.timer}>
-              {clock(segundos)}
+              {datos.claveDesvelada ? 'Desvelada' : clock(segundos)}
             </Text>
             <Text style={styles.caption}>
-              {pausadaApi
+              {datos.claveDesvelada
+                ? `SE LIBERA SOLA ${datos.liberacionDesvelada
+                    ? `A LAS ${new Date(datos.liberacionDesvelada).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}`
+                    : 'EN LA APERTURA'} · YA PAGADA`
+                : pausadaApi
                 ? 'PAUSADA · EL TIEMPO NO SE CONSUME'
                 : datos.tiempoRestanteSegundos === null
                   ? 'TIEMPO TRANSCURRIDO · ABIERTO'
@@ -538,17 +621,14 @@ if (claveSesionJuego) {
       </View>
       {datos && !errorMonitoreo && (
     <Card style={styles.info}>
-    <InfoField
-    label="Consola"
-    value={`Clave ${datos.claveConsola}`}
-    />
+    <ConsolaInfo claveConsola={datos.claveConsola} info={infoConsola} onInfo={setInfoConsola} />
     <InfoField
     label="Controles"
     value={`${datos.cantidadControles} de ${CONTROLS_MAX}`}
     />
     <InfoField
     label="Pago"
-    value="No verificado"
+    value={datos.claveDesvelada ? 'Pagado con la desvelada' : datos.modalidad === 'Abierto' ? 'Se cobra al finalizar' : 'Pagado (previo)'}
     />
     <InfoField
     label="Modalidad"
@@ -584,16 +664,10 @@ if (claveSesionJuego) {
       disabled={
         !datos || !!errorMonitoreo || accionEnCurso || consultandoCierre ||
         mostrarCobro || mostrarControles || mostrarCambio || cambioSinConfirmar || controlesSinConfirmar ||
-        cierreSinConfirmar || datos.modalidad !== 'Abierto' ||
+        cierreSinConfirmar ||
         !['Activa', 'Pausada'].includes(datos.estadoSesion) ||
         datos.cantidadControles >= CONTROLS_MAX
       }
-    />
-    <ActionButton
-      grow
-      label="Solicitar cancelación"
-      onPress={() => {}}
-      disabled
     />
   </View>
   <View style={styles.actionRow}>
@@ -612,10 +686,7 @@ if (claveSesionJuego) {
       grow
       primary
       label={consultandoCierre ? 'Consultando...' : accionEnCurso ? 'Procesando...' : 'Finalizar'}
-      onPress={() => navigate('RegisterPayment', {
-  origen: 'sesion',
-  claveSesionJuego,
-})}
+      onPress={() => { void finalizarOCobrar(); }}
       disabled={
         !datos || !!errorMonitoreo || accionEnCurso || consultandoCierre ||
         cierreSinConfirmar || mostrarControles || mostrarCambio || cambioSinConfirmar || !['Activa', 'Pausada'].includes(datos.estadoSesion)
@@ -646,6 +717,7 @@ if (claveSesionJuego) {
   cotizando={cotizandoControles}
   errorCotizacion={errorCotizacionControles}
   guardando={accionEnCurso}
+  cobroInmediato={!!datos && datos.modalidad !== 'Abierto'}
   sesionModificable={!!datos && ['Activa', 'Pausada'].includes(datos.estadoSesion) &&
     datos.cantidadControles === controlesAlAbrir}
   onCambiarTotal={seleccionarTotalControles}
@@ -886,3 +958,27 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
 });
+
+/** Muestra "Consola 01 · Series X" consultando la consola actual de la sesión. */
+function ConsolaInfo({
+  claveConsola,
+  info,
+  onInfo,
+}: {
+  claveConsola: number;
+  info: ConsolaVista | null;
+  onInfo: (c: ConsolaVista | null) => void;
+}) {
+  useEffect(() => {
+    if (info?.claveConsola === claveConsola) return;
+    const control = new AbortController();
+    obtenerConsolaPorClave(claveConsola, control.signal).then(onInfo).catch(() => onInfo(null));
+    return () => control.abort();
+  }, [claveConsola, info, onInfo]);
+  return (
+    <InfoField
+      label="Consola"
+      value={info ? `Consola ${pad2(info.numeroConsola)} · ${info.type}` : `Consola ${claveConsola}`}
+    />
+  );
+}
