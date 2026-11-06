@@ -157,6 +157,11 @@ export function actualizarClaves(datos: {
 // ---------- Formato ----------
 
 /** "18:30" en hora local. */
+/** true si la clave corresponde al rol (Dueño / Encargado). */
+export function verificarClave(rol: 'Dueño' | 'Encargado', clave: string): Promise<boolean> {
+  return pedir<boolean>('/api/seguridad/verificar', { method: 'POST', body: { rol, clave } });
+}
+
 export function horaLocal(iso: string): string {
   const f = new Date(iso);
   if (Number.isNaN(f.getTime())) return iso;

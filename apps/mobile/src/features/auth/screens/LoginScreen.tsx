@@ -18,6 +18,8 @@ import { PrimaryButton } from '../../../components/Buttons';
 import { BUSINESS_NAME } from '../../../constants/business';
 import { colors, fonts } from '../../../constants/theme';
 import { useDemoStore } from '../../../store/DemoStore';
+import { notify } from '../../../utils/alerts';
+import { mensajeError, obtenerEstadoClaves, verificarClave } from '../../more/services/masApi';
 
 // Imagen del hero exportada del Figma (M-01 · Iniciar sesión).
 // Para mayor nitidez, reemplazar assets/images/login-hero.png por una
@@ -31,19 +33,38 @@ export function LoginScreen() {
   const [code, setCode] = useState('');
   const [hidden, setHidden] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [validando, setValidando] = useState(false);
 
   // Proporción del hero en Figma: 390 × 330.
   const heroHeight = Math.round(Math.min(width, 520) * (330 / 390)) + insets.top;
 
-  const onSubmit = () => {
-    // DEMO ONLY - reemplazar con autenticación API posteriormente
-    // (clave administrativa exclusiva del Dueño; intentos ilimitados, sin bloqueo).
+  // La app móvil es exclusiva del Dueño: solo entra con la clave del Dueño.
+  const onSubmit = async () => {
+    if (validando) return;
     if (code.trim().length === 0) {
       setError('Ingresa el código de acceso');
       return;
     }
     setError(null);
-    login();
+    setValidando(true);
+    try {
+      const estado = await obtenerEstadoClaves();
+      if (!estado.claveDuenoConfigurada) {
+        // Primera vez: todavía no hay clave guardada; se pide registrarla.
+        notify('Clave sin configurar', 'Aún no hay clave del Dueño. Regístrala en Más → Configuración → Seguridad.', login);
+        return;
+      }
+      const valida = await verificarClave('Dueño', code.trim());
+      if (!valida) {
+        setError('Código incorrecto');
+        return;
+      }
+      login();
+    } catch (e) {
+      setError(mensajeError(e, 'No se pudo conectar con la API.'));
+    } finally {
+      setValidando(false);
+    }
   };
 
   return (
@@ -77,7 +98,7 @@ export function LoginScreen() {
               autoCapitalize="none"
               autoCorrect={false}
               returnKeyType="go"
-              onSubmitEditing={onSubmit}
+              onSubmitEditing={() => void onSubmit()}
               style={[styles.input, hidden && code.length > 0 && styles.inputHidden]}
               placeholder="•••••••"
               placeholderTextColor="#5E575A"
@@ -96,7 +117,7 @@ export function LoginScreen() {
           </View>
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
-          <PrimaryButton label="Ingresar" align="center" height={56} onPress={onSubmit} style={styles.button} labelStyle={styles.buttonText} />
+          <PrimaryButton label={validando ? "Validando…" : "Ingresar"} align="center" height={56} onPress={() => void onSubmit()} style={styles.button} labelStyle={styles.buttonText} />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
