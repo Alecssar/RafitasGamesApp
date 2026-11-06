@@ -31,7 +31,17 @@ SessionSummary: {
   claveSesionJuego?: number;
 };
   /** Pago de una desvelada existente (overnightId) o de una nueva aún no guardada (draft). */
-  RegisterPayment: { overnightId?: string; draft?: Omit<Overnight, 'id' | 'folio'>; claveDesvelada?: number };
+RegisterPayment:
+  | {
+      origen: 'desvelada';
+      overnightId?: string;
+      draft?: Omit<Overnight, 'id' | 'folio'>;
+      claveDesvelada?: number;
+    }
+  | {
+      origen: 'sesion';
+      claveSesionJuego: number;
+    };
   Transfers: undefined;
   Reservations: undefined;
   NewReservation: undefined;

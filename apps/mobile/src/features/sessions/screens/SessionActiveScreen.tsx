@@ -8,7 +8,10 @@ import { colors, fonts } from '../../../constants/theme';
 import { CONTROLS_MAX } from '../../../constants/business';
 import { AgregarControlesModal } from '../components/AgregarControlesModal';
 import { CambiarConsolaModal } from '../components/CambiarConsolaModal';
-import { useRouteParams } from '../../../navigation/NavigationContext';
+import {
+  useNavigation,
+  useRouteParams,
+} from '../../../navigation/NavigationContext';
 import { clock, pad2 } from '../../../utils/format';
 import { notify } from '../../../utils/alerts';
 import {
@@ -26,7 +29,10 @@ import {
   type MonitoreoSesionRespuestaDto,
   type OpcionesCambioConsolaRespuestaDto,
 } from '../services/sesionesApi';
+
+
 export function SessionActiveScreen() {
+const { navigate } = useNavigation();
 const { consoleId, claveSesionJuego } = useRouteParams('SessionActive');
 const [monitoreoApi, setMonitoreoApi] =
   useState<MonitoreoSesionRespuestaDto | null>(null);
@@ -55,7 +61,6 @@ const [cotizandoControles, setCotizandoControles] = useState(false);
 const [errorCotizacionControles, setErrorCotizacionControles] = useState<string | null>(null);
 const [cotizacionControles, setCotizacionControles] = useState<CotizarControlesRespuestaDto | null>(null);
 const [controlesSinConfirmar, setControlesSinConfirmar] = useState(false);
-
 const efectivoNormalizado = efectivoTexto.trim().replace(',', '.');
 const montoRecibido = /^\d+(\.\d{1,2})?$/.test(efectivoNormalizado)
   ? Number(efectivoNormalizado)
@@ -107,6 +112,7 @@ useEffect(() => {
     controller.abort();
   };
 }, [claveSesionJuego]);
+
 const alternarPausa = async () => {
   const datos = monitoreoApi;
   if (
@@ -146,6 +152,7 @@ const alternarPausa = async () => {
     setAccionEnCurso(false);
   }
 };
+
 const abrirCobro = async () => {
   if (!claveSesionJuego || !monitoreoApi ||
       !['Activa', 'Pausada'].includes(monitoreoApi.estadoSesion) ||
@@ -605,7 +612,10 @@ if (claveSesionJuego) {
       grow
       primary
       label={consultandoCierre ? 'Consultando...' : accionEnCurso ? 'Procesando...' : 'Finalizar'}
-      onPress={() => void abrirCobro()}
+      onPress={() => navigate('RegisterPayment', {
+  origen: 'sesion',
+  claveSesionJuego,
+})}
       disabled={
         !datos || !!errorMonitoreo || accionEnCurso || consultandoCierre ||
         cierreSinConfirmar || mostrarControles || mostrarCambio || cambioSinConfirmar || !['Activa', 'Pausada'].includes(datos.estadoSesion)

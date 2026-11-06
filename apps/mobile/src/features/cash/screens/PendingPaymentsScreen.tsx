@@ -18,28 +18,22 @@ import { mensajeError } from '../services/cajaApi';
  */
 export function PendingPaymentsScreen() {
   const { navigate } = useNavigation();
-
   const [pendientes, setPendientes] = useState<DesveladaResumenApi[] | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
-
   useEffect(() => {
     const control = new AbortController();
     setPendientes(undefined);
     setError(null);
-
     obtenerDesveladas(control.signal)
       .then((lista) => setPendientes(lista.filter((d) => d.saldo > 0)))
       .catch((e: unknown) => {
         if (control.signal.aborted) return;
         setError(mensajeError(e, 'No se pudieron cargar las desveladas.'));
       });
-
     return () => control.abort();
   }, [intento]);
-
   const titulo = 'Cobrar desvelada';
-
   if (error) {
     return (
       <ScreenContainer title={titulo}>
@@ -47,7 +41,6 @@ export function PendingPaymentsScreen() {
       </ScreenContainer>
     );
   }
-
   if (pendientes === undefined) {
     return (
       <ScreenContainer title={titulo}>
@@ -55,7 +48,6 @@ export function PendingPaymentsScreen() {
       </ScreenContainer>
     );
   }
-
   return (
     <ScreenContainer title={titulo}>
       <Text style={styles.muted}>Desveladas con saldo pendiente. Elige una para registrar su pago.</Text>
@@ -70,7 +62,12 @@ export function PendingPaymentsScreen() {
             title={`DES-${String(d.claveDesvelada).padStart(3, '0')}`}
             description={`${d.nombreCliente} · ${formatearFechaHora(d.fechaHoraProgramada)} · Total ${money(d.total)} · Saldo ${money(d.saldo)}`}
             badge={d.pagado > 0 ? { label: 'Con anticipo', tone: 'yellow' } : { label: 'Sin pago', tone: 'red' }}
-            onPress={() => navigate('RegisterPayment', { claveDesvelada: d.claveDesvelada })}
+            onPress={() =>
+            navigate('RegisterPayment', {
+              origen: 'desvelada',
+              claveDesvelada: d.claveDesvelada,
+            })
+          }
           />
         ))
       )}

@@ -252,16 +252,11 @@ export async function obtenerSesionActivaPorConsola(
 
   return datos as ConsultarSesionRespuestaDto;
 }
-
-// DTO independiente para registrar sesiones.
-// Permite relacionar una sesión con una desvelada.
-export interface RegistrarSesionSolicitudDto {
-  claveConsola: number;
-  modalidad: string;
-  cantidadControles: number;
-  duracionMinutos: number | null;
-  clavePromocion: number | null;
+export interface RegistrarSesionSolicitudDto
+  extends CotizarSesionSolicitudDto {
   claveDesvelada?: number | null;
+  metodoPago?: 'Efectivo' | 'Transferencia';
+  claveSesionJuego?: number;
 }
 
 export interface RegistrarSesionRespuestaDto {
