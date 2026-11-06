@@ -160,6 +160,8 @@ export function CashDayScreen() {
                 label="Revisar precorte / Cierre"
                 onPress={() => navigate('CutReview', { counted: precorte.efectivoContado, physical: [] })}
               />
+              {/* Si hubo que finalizar sesiones después del precorte, se vuelve a generar (reemplaza al anterior). */}
+              <SecondaryButton label="Rehacer precorte" onPress={() => navigate('PreCut')} />
             </>
           ) : (
             <>

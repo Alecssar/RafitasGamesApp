@@ -90,6 +90,24 @@ public sealed class CorteService : ICorteService
             ?? throw new JornadaConflictoException(
                 "No hay una jornada abierta.");
 
+        // 2.1 No hacer precorte con consolas rentadas todavía corriendo.
+        //     Las desveladas no cuentan: siguen hasta la mañana.
+        var consolasEnUso = await _context.SesionesJuego
+            .AsNoTracking()
+            .Where(s => s.ClaveJornada == jornada.ClaveJornada &&
+                        !s.Eliminado &&
+                        s.ClaveDesvelada == null &&
+                        s.FechaHoraFin == null)
+            .Join(_context.Consolas, s => s.ClaveConsola, c => c.ClaveConsola, (s, c) => c.NumeroConsola)
+            .OrderBy(n => n)
+            .ToListAsync(cancellationToken);
+        if (consolasEnUso.Count > 0)
+        {
+            throw new JornadaConflictoException(
+                "Primero finaliza las sesiones en curso (consola " +
+                string.Join(", ", consolasEnUso.Select(n => n.ToString("00"))) + ").");
+        }
+
         // 3. El conteo final debe tener los mismos artículos que el inicial.
         var conteoInicial = await CajaCalculos.ObtenerConteoAsync(
             _context,
@@ -271,6 +289,7 @@ public sealed class CorteService : ICorteService
             .AnyAsync(
                 s => s.ClaveJornada == jornada.ClaveJornada &&
                      !s.Eliminado &&
+                     s.ClaveDesvelada == null &&   // las desveladas siguen hasta la mañana
                      s.FechaHoraFin == null,
                 cancellationToken);
 
