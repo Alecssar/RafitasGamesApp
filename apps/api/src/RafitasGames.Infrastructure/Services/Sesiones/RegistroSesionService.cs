@@ -408,7 +408,7 @@ public sealed class RegistroSesionService : IRegistroSesionService
             ClaveJornada = claveJornadaActual,
             ClaveSesionJuego = sesion.ClaveSesionJuego,
             ClaveDesvelada = null,
-            MontoPagado = montoBase,
+            MontoPagado = montoTotal,
             MetodoPago = "Efectivo",
             EstadoVerificacionTransferencia = null,
             FechaHoraPago = DateTime.UtcNow,

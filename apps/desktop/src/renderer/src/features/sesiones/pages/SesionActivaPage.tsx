@@ -72,6 +72,7 @@ export function SesionActivaPage({
   const [modalControles, setModalControles] = useState(false)
   const [cambio, setCambio] = useState<OpcionesCambioDto | null>(null)
   const [cierre, setCierre] = useState<CierreDto | null>(null)
+  const [aviso, setAviso] = useState('')
 
   const abierto = datos?.modalidad === 'Abierto'
   const pausada = datos?.estadoSesion === 'Pausada'
@@ -155,14 +156,18 @@ export function SesionActivaPage({
     if (!datos) return
     const agregar = total - datos.cantidadControles
     if (agregar <= 0) return
-    await ejecutar(async () => {
+    let importe = 0
+    const ok = await ejecutar(async () => {
       const cot = await cotizarControles(claveSesion, agregar)
+      importe = cot.importeAdicional
       await agregarControles(claveSesion, {
         cantidadEsperada: datos.cantidadControles,
         cantidadAgregar: agregar,
         importeAdicionalConfirmado: cot.importeAdicional
       })
     }, 'No se pudieron agregar los controles.')
+    // Fijo / Promoción: el extra se cobra en este momento (ya quedó registrado en caja).
+    if (ok && !abierto && importe > 0) setAviso(`Cobra ahora $${importe.toFixed(2)} en efectivo por los controles extra.`)
   }
 
   const abrirFinalizar = async (): Promise<void> => {
@@ -228,7 +233,7 @@ export function SesionActivaPage({
               <Detalle
                 etiqueta="Controles"
                 valor={String(datos?.cantidadControles ?? '—')}
-                nota={abierto ? 'Agregar hasta 5' : 'Fijos en esta modalidad'}
+                nota={abierto ? 'Agregar hasta 5 · extra al cierre' : 'Agregar hasta 5 · extra se cobra al momento'}
                 colorNota="text-emerald-500"
               />
               <Detalle
@@ -250,6 +255,7 @@ export function SesionActivaPage({
             Cambio permitido S→S / X→X / X→S; nunca S→X. Tiempo abierto cobra al terminar.
           </p>
           {error && <p className="text-sm text-red-500">{error}</p>}
+          {aviso && <p className="text-sm text-emerald-500">{aviso}</p>}
         </div>
 
         <div>
@@ -258,11 +264,9 @@ export function SesionActivaPage({
             <DemoButton secondary onClick={() => (pausada ? undefined : setModalPausa(true))}>
               Pausa por incidencia ocurrida
             </DemoButton>
-            {abierto && (
-              <DemoButton secondary onClick={() => setModalControles(true)}>
-                Agregar controles
-              </DemoButton>
-            )}
+            <DemoButton secondary onClick={() => setModalControles(true)}>
+              Agregar controles {abierto ? '' : '· se cobra al momento'}
+            </DemoButton>
             <DemoButton secondary onClick={() => void abrirCambio()}>
               Cambiar consola
             </DemoButton>

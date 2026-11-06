@@ -244,7 +244,7 @@ export function ConfigurarSesionPage({
                 </div>
               </div>
               <p className="mt-1 text-[11px] text-amber-500">
-                Hasta {CONTROLES_INCLUIDOS} incluidos · los extra se cobran al finalizar
+                Hasta {CONTROLES_INCLUIDOS} incluidos · {pagoPrevio ? 'los extra se pagan junto con el pago previo' : 'los extra se cobran al terminar'}
               </p>
             </div>
             <div>

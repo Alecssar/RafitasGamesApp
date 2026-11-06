@@ -283,7 +283,6 @@ const abrirAgregarControles = () => {
       errorMonitoreo || accionEnCurso || consultandoCierre || mostrarCobro ||
       cierreSinConfirmar || controlesSinConfirmar || mostrarControles || mostrarCambio || cambioSinConfirmar ||
       !['Activa', 'Pausada'].includes(datos.estadoSesion) ||
-      datos.modalidad !== 'Abierto' ||
       !Number.isInteger(datos.cantidadControles) ||
       datos.cantidadControles >= CONTROLS_MAX) return;
   // Igual que Desktop, el selector inicia en la cantidad actual.
@@ -396,7 +395,9 @@ const confirmarAgregarControles = async () => {
     notify('Controles actualizados',
       `La sesión ahora tiene ${actualizada.cantidadControles} controles. ` +
       `Cargo adicional: $${cotizacion.importeAdicional.toFixed(2)}, ` +
-      'incluido en el cobro final.');
+      (actualizada.modalidadSesion === 'Abierto'
+        ? 'incluido en el cobro final.'
+        : 'cóbralo ahora en efectivo (ya quedó registrado en caja).'));
   } catch (error: unknown) {
     // Si se perdió la respuesta, comprobamos el nuevo estado antes de repetir un POST.
     try {
@@ -620,7 +621,7 @@ if (claveSesionJuego) {
       disabled={
         !datos || !!errorMonitoreo || accionEnCurso || consultandoCierre ||
         mostrarCobro || mostrarControles || mostrarCambio || cambioSinConfirmar || controlesSinConfirmar ||
-        cierreSinConfirmar || datos.modalidad !== 'Abierto' ||
+        cierreSinConfirmar ||
         !['Activa', 'Pausada'].includes(datos.estadoSesion) ||
         datos.cantidadControles >= CONTROLS_MAX
       }
@@ -679,6 +680,7 @@ if (claveSesionJuego) {
   cotizando={cotizandoControles}
   errorCotizacion={errorCotizacionControles}
   guardando={accionEnCurso}
+  cobroInmediato={!!datos && datos.modalidad !== 'Abierto'}
   sesionModificable={!!datos && ['Activa', 'Pausada'].includes(datos.estadoSesion) &&
     datos.cantidadControles === controlesAlAbrir}
   onCambiarTotal={seleccionarTotalControles}

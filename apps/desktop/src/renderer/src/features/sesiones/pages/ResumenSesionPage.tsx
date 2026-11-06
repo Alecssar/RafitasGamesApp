@@ -58,8 +58,8 @@ export function ResumenSesionPage({
   const total =
     c.modalidad === 'Abierto'
       ? `${dinero(c.precioHoraAplicado ?? 0)} por hora${c.controlesExtra > 0 ? ` + ${dinero(c.precioControlesExtra)} controles extra` : ''}`
-      : dinero(c.montoAnticipo ?? c.precioBase ?? 0) +
-        (c.controlesExtra > 0 ? ` + ${dinero(c.precioControlesExtra)} controles extra al finalizar` : '')
+      : dinero(c.montoAnticipo ?? c.total ?? 0) +
+        (c.controlesExtra > 0 ? ` (incluye ${dinero(c.precioControlesExtra)} de controles extra)` : '')
 
   return (
     <>

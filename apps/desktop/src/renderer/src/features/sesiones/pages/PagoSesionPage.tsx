@@ -118,10 +118,10 @@ export function PagoSesionPage({
             </>
           ) : (
             <>
-              <Cifra etiqueta="Cargo base" valor={dinero(importe)} />
+              <Cifra etiqueta="Cargo base" valor={dinero(c!.precioBase ?? 0)} />
               <Cifra
                 etiqueta="Controles extra"
-                valor={c!.controlesExtra > 0 ? `${c!.controlesExtra} · al finalizar` : '0'}
+                valor={c!.controlesExtra > 0 ? `${c!.controlesExtra} · ${dinero(c!.precioControlesExtra)}` : '0'}
               />
             </>
           )}

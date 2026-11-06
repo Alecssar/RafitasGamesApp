@@ -303,8 +303,10 @@ public sealed class FinalizacionSesionService : IFinalizacionSesionService
         var importeExtras =
             extras * (sesion.PrecioControlExtraAplicado ?? 0m);
 
-        // La sesión de una desvelada ya se pagó con la desvelada: no se cobra al cerrar.
-        if (sesion.ClaveDesvelada.HasValue)
+        // Fijo / Promoción: los extra se cobraron al pagar o al agregarlos.
+        // La sesión de una desvelada ya se pagó con la desvelada.
+        // En ambos casos no se cobra nada al cerrar.
+        if (sesion.ModalidadSesion != "Abierto" || sesion.ClaveDesvelada.HasValue)
         {
             importeHoras = 0m;
             importeExtras = 0m;

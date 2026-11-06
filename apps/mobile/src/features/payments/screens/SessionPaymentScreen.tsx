@@ -96,7 +96,7 @@ export function SessionPaymentScreen() {
         />
         {cotizacion.controlesExtra > 0 ? (
           <Text style={styles.note}>
-            Los controles extra ({money(cotizacion.precioControlesExtra)}) se cobran al finalizar.
+            Incluye {cotizacion.controlesExtra} control(es) extra por {money(cotizacion.precioControlesExtra)}.
           </Text>
         ) : null}
       </Card>

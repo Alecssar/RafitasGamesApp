@@ -179,7 +179,8 @@ public sealed class CotizacionSesionService : ICotizacionSesionService
             precioExtras,
             total,
             solicitud.Modalidad != "Abierto",
-            solicitud.Modalidad != "Abierto" ? precioBase : null
+            // Fijo / Promoción: el pago previo cubre el precio base y los controles extra.
+            solicitud.Modalidad != "Abierto" ? total : null
         );
     }
 }
