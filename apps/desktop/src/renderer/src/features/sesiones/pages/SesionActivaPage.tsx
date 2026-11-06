@@ -73,6 +73,8 @@ export function SesionActivaPage({
   const [cambio, setCambio] = useState<OpcionesCambioDto | null>(null)
   const [cierre, setCierre] = useState<CierreDto | null>(null)
   const [aviso, setAviso] = useState('')
+  // Fijo / Promoción: cobro de controles extra antes de agregarlos.
+  const [cobroControles, setCobroControles] = useState<{ agregar: number; importe: number } | null>(null)
 
   const abierto = datos?.modalidad === 'Abierto'
   const pausada = datos?.estadoSesion === 'Pausada'
@@ -156,6 +158,25 @@ export function SesionActivaPage({
     if (!datos) return
     const agregar = total - datos.cantidadControles
     if (agregar <= 0) return
+    if (!abierto) {
+      // Primero se cobra; el tiempo sigue corriendo.
+      try {
+        const cot = await cotizarControles(claveSesion, agregar)
+        if (cot.importeAdicional > 0) {
+          setCobroControles({ agregar, importe: cot.importeAdicional })
+          return
+        }
+      } catch (e) {
+        setError(mensajeError(e, 'No se pudo cotizar los controles.'))
+        return
+      }
+    }
+    await confirmarControles(agregar)
+  }
+
+  const confirmarControles = async (agregar: number, metodoPago?: 'Efectivo' | 'Transferencia'): Promise<void> => {
+    if (!datos) return
+    setCobroControles(null)
     let importe = 0
     const ok = await ejecutar(async () => {
       const cot = await cotizarControles(claveSesion, agregar)
@@ -163,11 +184,14 @@ export function SesionActivaPage({
       await agregarControles(claveSesion, {
         cantidadEsperada: datos.cantidadControles,
         cantidadAgregar: agregar,
-        importeAdicionalConfirmado: cot.importeAdicional
+        importeAdicionalConfirmado: cot.importeAdicional,
+        metodoPago
       })
     }, 'No se pudieron agregar los controles.')
-    // Fijo / Promoción: el extra se cobra en este momento (ya quedó registrado en caja).
-    if (ok && !abierto && importe > 0) setAviso(`Cobra ahora $${importe.toFixed(2)} en efectivo por los controles extra.`)
+    if (ok && metodoPago)
+      setAviso(
+        `Controles agregados. Cobro de $${importe.toFixed(2)} ${metodoPago === 'Efectivo' ? 'en efectivo registrado en caja' : 'por transferencia (pendiente de verificar)'}.`
+      )
   }
 
   const abrirFinalizar = async (): Promise<void> => {
@@ -316,6 +340,32 @@ export function SesionActivaPage({
           onCobrar={() => void confirmarFinalizar()}
           onCancelar={() => setCierre(null)}
         />
+      )}
+
+      {cobroControles && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6" onClick={() => setCobroControles(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md space-y-4 rounded-2xl border border-border bg-background p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-2xl font-bold">Cobrar controles extra</h2>
+            <p className="text-sm text-muted-foreground">
+              {cobroControles.agregar} control(es) extra · el tiempo sigue corriendo.
+            </p>
+            <p className="text-4xl font-extrabold">${cobroControles.importe.toFixed(2)}</p>
+            <div className="grid grid-cols-2 gap-3">
+              <DemoButton onClick={() => void confirmarControles(cobroControles.agregar, 'Efectivo')}>Efectivo</DemoButton>
+              <DemoButton secondary onClick={() => void confirmarControles(cobroControles.agregar, 'Transferencia')}>
+                Transferencia
+              </DemoButton>
+            </div>
+            <DemoButton secondary onClick={() => setCobroControles(null)}>
+              Cancelar
+            </DemoButton>
+          </div>
+        </div>
       )}
 
       {modalControles && datos && (

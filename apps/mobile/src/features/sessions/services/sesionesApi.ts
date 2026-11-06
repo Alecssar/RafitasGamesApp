@@ -372,6 +372,7 @@ export interface AgregarControlesSolicitudDto {
   cantidadEsperada: number;
   cantidadAgregar: number;
   importeAdicionalConfirmado: number;
+  metodoPago?: 'Efectivo' | 'Transferencia';
 }
 
 export async function cotizarAgregarControles(

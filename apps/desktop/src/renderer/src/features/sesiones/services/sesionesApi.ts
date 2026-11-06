@@ -156,7 +156,12 @@ export const cotizarControles = (claveSesion: number, cantidadAgregar: number): 
 
 export const agregarControles = (
   claveSesion: number,
-  datos: { cantidadEsperada: number; cantidadAgregar: number; importeAdicionalConfirmado: number }
+  datos: {
+    cantidadEsperada: number
+    cantidadAgregar: number
+    importeAdicionalConfirmado: number
+    metodoPago?: MetodoPago
+  }
 ): Promise<SesionDto> => pedir<SesionDto>(`/api/sesiones/${claveSesion}/controles`, { method: 'POST', body: datos })
 
 export const opcionesCambio = (claveSesion: number): Promise<OpcionesCambioDto> =>

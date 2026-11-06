@@ -90,14 +90,16 @@ public sealed class ControlesSesionService : IControlesSesionService
             // en este momento (efectivo). En Tiempo abierto se suma al cierre.
             if (sesion.ModalidadSesion != "Abierto" && cotizacion.ImporteAdicional > 0)
             {
+                var metodo = solicitud.MetodoPago == "Transferencia" ? "Transferencia" : "Efectivo";
                 _context.Pagos.Add(new Pago
                 {
                     ClaveJornada = sesion.ClaveJornada,
                     ClaveSesionJuego = sesion.ClaveSesionJuego,
                     ClaveDesvelada = null,
                     MontoPagado = cotizacion.ImporteAdicional,
-                    MetodoPago = "Efectivo",
-                    EstadoVerificacionTransferencia = null,
+                    MetodoPago = metodo,
+                    // La transferencia la verifica el dueño; el juego no se detiene.
+                    EstadoVerificacionTransferencia = metodo == "Transferencia" ? "Pendiente" : null,
                     FechaHoraPago = DateTime.UtcNow,
                     Eliminado = false
                 });

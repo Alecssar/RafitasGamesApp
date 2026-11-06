@@ -246,7 +246,9 @@ public sealed class TransferenciaService : ITransferenciaService
                 sesion.EstadoSesion = "Finalizada";
                 consola.ClaveEstadoConsola = claveEstadoDisponible.Value;
             }
-            else
+            // CASO 3: pago de controles extra con la sesión en curso (o ya cerrada):
+            // solo se verifica el pago, la sesión no cambia.
+            else if (sesion.EstadoSesion is not ("Activa" or "Pausada" or "Finalizada"))
             {
                 throw new InvalidOperationException(
                     "La sesión no está pendiente de una transferencia válida.");

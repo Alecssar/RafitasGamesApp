@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Card } from '../../../components/Card';
 import { InfoField } from '../../../components/Fields';
 import { ScreenContainer } from '../../../components/ScreenContainer';
@@ -34,11 +34,21 @@ import {
 
 export function SessionActiveScreen() {
 const { navigate, switchTab } = useNavigation();
+
 // Número y tipo reales de la consola (cambian si se mueve la sesión).
 const [infoConsola, setInfoConsola] = useState<ConsolaVista | null>(null);
 const { consoleId, claveSesionJuego } = useRouteParams('SessionActive');
 const [monitoreoApi, setMonitoreoApi] =
   useState<MonitoreoSesionRespuestaDto | null>(null);
+const [desfase, setDesfase] = useState(0);
+// Cada respuesta nueva de la API reinicia el desfase; mientras la sesión
+// está activa, el reloj avanza cada segundo sin esperar la siguiente consulta.
+useEffect(() => {
+  setDesfase(0);
+  if (monitoreoApi?.estadoSesion !== 'Activa' || monitoreoApi?.claveDesvelada) return;
+  const id = setInterval(() => setDesfase((d) => d + 1), 1000);
+  return () => clearInterval(id);
+}, [monitoreoApi]);
 const [errorMonitoreo, setErrorMonitoreo] =
   useState<string | null>(null);
 const [accionEnCurso, setAccionEnCurso] = useState(false);
@@ -371,9 +381,32 @@ useEffect(() => {
 }, [mostrarControles, claveSesionJuego, cantidadAgregar,
     monitoreoApi?.cantidadControles, monitoreoApi?.estadoSesion, controlesAlAbrir]);
 
-const confirmarAgregarControles = async () => {
+// Fijo / Promoción: antes de agregar, se cobran los controles extra (efectivo o transferencia).
+// Tiempo abierto: se agregan y se suman al cobro final. El reloj nunca se detiene.
+const confirmarAgregarControles = () => {
   const cotizacion = cotizacionControles;
-  if (!claveSesionJuego || !cotizacion || !mostrarControles ||
+  const datos = monitoreoApi;
+  if (!cotizacion || !datos) return;
+  if (datos.modalidad === 'Abierto' || cotizacion.importeAdicional <= 0) {
+    void agregarControlesConPago();
+    return;
+  }
+  // Se cierra la ventana de controles para que el cobro se vea encima.
+  setMostrarControles(false);
+  Alert.alert(
+    `Cobrar $${cotizacion.importeAdicional.toFixed(2)}`,
+    `${cotizacion.cantidadAgregar} control(es) extra. ¿Cómo paga el cliente? El tiempo sigue corriendo.`,
+    [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Efectivo', onPress: () => void agregarControlesConPago('Efectivo') },
+      { text: 'Transferencia', onPress: () => void agregarControlesConPago('Transferencia') },
+    ]
+  );
+};
+
+const agregarControlesConPago = async (metodoPago?: 'Efectivo' | 'Transferencia') => {
+  const cotizacion = cotizacionControles;
+  if (!claveSesionJuego || !cotizacion ||
       accionEnCurso || bloqueoControles.current ||
       monitoreoApi?.cantidadControles !== cotizacion.cantidadActual ||
       controlesAlAbrir !== cotizacion.cantidadActual ||
@@ -386,6 +419,7 @@ const confirmarAgregarControles = async () => {
       cantidadEsperada: cotizacion.cantidadActual,
       cantidadAgregar: cotizacion.cantidadAgregar,
       importeAdicionalConfirmado: cotizacion.importeAdicional,
+      metodoPago,
     });
     if (actualizada.cantidadControles !== cotizacion.cantidadResultante)
       throw new Error('La API no confirmó la nueva cantidad de controles.');
@@ -400,7 +434,9 @@ const confirmarAgregarControles = async () => {
       `Cargo adicional: $${cotizacion.importeAdicional.toFixed(2)}, ` +
       (actualizada.modalidadSesion === 'Abierto'
         ? 'incluido en el cobro final.'
-        : 'cóbralo ahora en efectivo (ya quedó registrado en caja).'));
+        : metodoPago === 'Transferencia'
+          ? 'pagado por transferencia (pendiente de verificar por el dueño).'
+          : 'cobrado en efectivo y registrado en caja.'));
   } catch (error: unknown) {
     // Si se perdió la respuesta, comprobamos el nuevo estado antes de repetir un POST.
     try {
@@ -545,8 +581,11 @@ if (claveSesionJuego) {
     ? monitoreoApi
     : null;
   const pausadaApi = datos?.estadoSesion === 'Pausada';
+  // Entre consultas a la API (cada 5 s) el reloj avanza segundo a segundo.
   const segundos = datos
-    ? datos.tiempoRestanteSegundos ?? datos.tiempoEfectivoSegundos
+    ? datos.tiempoRestanteSegundos !== null
+      ? Math.max(0, datos.tiempoRestanteSegundos - desfase)
+      : datos.tiempoEfectivoSegundos + desfase
     : 0;
   return (
     <ScreenContainer title="Detalle de sesión activa">
@@ -589,7 +628,7 @@ if (claveSesionJuego) {
     />
     <InfoField
     label="Pago"
-    value="No verificado"
+    value={datos.claveDesvelada ? 'Pagado con la desvelada' : datos.modalidad === 'Abierto' ? 'Se cobra al finalizar' : 'Pagado (previo)'}
     />
     <InfoField
     label="Modalidad"
