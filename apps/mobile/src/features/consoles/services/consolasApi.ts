@@ -10,11 +10,14 @@ export interface ConsolaApiDto {
   numeroConsola: number;
   tipoConsola: string;
   estadoConsola: string;
+  enDesvelada?: boolean;
 }
 
 export interface ConsolaVista extends GameConsole {
   claveConsola: number;
   numeroConsola: number;
+  /** Ocupada por la sesión de una desvelada. */
+  enDesvelada?: boolean;
 }
 
 function adaptarConsola(dto: ConsolaApiDto): ConsolaVista {
@@ -48,6 +51,7 @@ function adaptarConsola(dto: ConsolaApiDto): ConsolaVista {
     numeroConsola: dto.numeroConsola,
     type,
     status: dto.estadoConsola as ConsoleStatus,
+    enDesvelada: dto.enDesvelada ?? false,
   };
 }
 

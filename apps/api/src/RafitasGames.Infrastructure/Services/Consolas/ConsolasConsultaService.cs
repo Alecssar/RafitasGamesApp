@@ -47,7 +47,12 @@ public sealed class ConsolasConsultaService : IConsolaConsultaService
                 resultado.consola.ClaveConsola,
                 resultado.consola.NumeroConsola,
                 resultado.tipo.Nombre,
-                resultado.estado.Nombre
+                resultado.estado.Nombre,
+                _context.SesionesJuego.Any(s =>
+                    s.ClaveConsola == resultado.consola.ClaveConsola &&
+                    !s.Eliminado &&
+                    s.ClaveDesvelada != null &&
+                    (s.EstadoSesion == "Activa" || s.EstadoSesion == "Pausada"))
             ))
             .ToListAsync(cancellationToken);
     }
@@ -82,7 +87,12 @@ public sealed class ConsolasConsultaService : IConsolaConsultaService
                 resultado.consola.ClaveConsola,
                 resultado.consola.NumeroConsola,
                 resultado.tipo.Nombre,
-                resultado.estado.Nombre
+                resultado.estado.Nombre,
+                _context.SesionesJuego.Any(s =>
+                    s.ClaveConsola == resultado.consola.ClaveConsola &&
+                    !s.Eliminado &&
+                    s.ClaveDesvelada != null &&
+                    (s.EstadoSesion == "Activa" || s.EstadoSesion == "Pausada"))
             ))
             .FirstOrDefaultAsync(cancellationToken);
     }

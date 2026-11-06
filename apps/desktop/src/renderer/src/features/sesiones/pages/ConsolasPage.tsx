@@ -29,7 +29,7 @@ type Vista =
   | { tipo: 'pagoCierre'; claveSesion: number; consola: ConsolaDto; cierre: CierreDto }
   | { tipo: 'activa'; claveSesion: number; consola: ConsolaDto }
 
-type Estado = 'Disponible' | 'En uso' | 'Pausada' | 'Apartada'
+type Estado = 'Disponible' | 'En uso' | 'Pausada' | 'Apartada' | 'Desvelada'
 
 type Tarjeta = {
   consola: ConsolaDto
@@ -39,12 +39,13 @@ type Tarjeta = {
   apartadoHora?: string
 }
 
-const tones = { Disponible: 'green', 'En uso': 'red', Pausada: 'amber', Apartada: 'orange' } as const
+const tones = { Disponible: 'green', 'En uso': 'red', Pausada: 'amber', Apartada: 'orange', Desvelada: 'orange' } as const
 const colors = {
   Disponible: 'text-emerald-500',
   'En uso': 'text-primary',
   Pausada: 'text-amber-500',
-  Apartada: 'text-orange-500'
+  Apartada: 'text-orange-500',
+  Desvelada: 'text-orange-500'
 }
 
 const esHoy = (iso: string): boolean => new Date(iso).toDateString() === new Date().toDateString()
@@ -90,7 +91,7 @@ export function ConsolasPage({
                   const seg = m.tiempoRestanteSegundos ?? m.tiempoEfectivoSegundos
                   return {
                     consola,
-                    estado: consola.estadoConsola === 'Pausada' ? 'Pausada' : 'En uso',
+                    estado: consola.enDesvelada ? 'Desvelada' : consola.estadoConsola === 'Pausada' ? 'Pausada' : 'En uso',
                     claveSesion: sesion.claveSesionJuego,
                     tiempo: m.claveDesvelada ? 'Desvelada' : reloj(seg)
                   }
@@ -227,7 +228,7 @@ export function ConsolasPage({
             </div>
             {/* El tipo lo elige el encargado al iniciar: solo se muestra mientras está en uso. */}
             <p className="mt-2 min-h-5 text-sm text-muted-foreground">
-              {estado === 'En uso' || estado === 'Pausada' ? consola.tipoConsola : ''}
+              {estado === 'En uso' || estado === 'Pausada' || estado === 'Desvelada' ? consola.tipoConsola : ''}
             </p>
             <p className="mt-2 min-h-7 text-2xl font-bold">
               {estado === 'Apartada' ? apartadoHora : (tiempo ?? '')}

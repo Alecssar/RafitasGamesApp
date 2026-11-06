@@ -6,7 +6,13 @@ import { esCancelacion, mensajeError, revisarJornadaAbierta } from '@/lib/api'
 import { NuevaDesveladaPage } from './NuevaDesveladaPage'
 import { DetalleDesveladaPage } from './DetalleDesveladaPage'
 import { RegistrarPagoPage } from '../../sesiones/pages/RegistrarPagoPage'
-import { nombreConsola } from '../../sesiones/services/sesionesApi'
+import {
+  asignarTipoConsola,
+  cotizarSesion,
+  nombreConsola,
+  obtenerTiposConsola,
+  registrarSesion
+} from '../../sesiones/services/sesionesApi'
 import {
   folioDesvelada,
   obtenerDesvelada,
@@ -22,9 +28,10 @@ const fechaCorta = (iso: string): string =>
   new Date(iso).toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 export function DesveladasPage({
-  onIniciarSesion
+  onIrAConsolas
 }: {
-  onIniciarSesion?: (datos: { claveConsola: number; claveDesvelada: number }) => void
+  /** Después de iniciar la desvelada se muestra la lista de consolas. */
+  onIrAConsolas?: () => void
 } = {}): React.JSX.Element {
   const [vista, setVista] = useState<Vista>('principal')
   const [lista, setLista] = useState<DesveladaResumenDto[]>([])
@@ -32,6 +39,37 @@ export function DesveladasPage({
   const [detalle, setDetalle] = useState<DesveladaDetalleDto | null>(null)
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
+  const [iniciando, setIniciando] = useState<number | null>(null)
+
+  // La desvelada ya está pagada: se inicia directo (desde las 21:00), sin configurar ni cobrar.
+  const iniciarDesvelada = async (
+    desvelada: DesveladaDetalleDto,
+    consola: DesveladaDetalleDto['consolas'][number]
+  ): Promise<void> => {
+    if (iniciando !== null) return
+    if (Date.now() < new Date(desvelada.fechaHoraProgramada).getTime())
+      return setError('La desvelada se puede iniciar a partir de las 21:00.')
+    setIniciando(consola.claveConsola)
+    setError('')
+    try {
+      const tipos = await obtenerTiposConsola()
+      const tipo = tipos.find((t) => t.nombre === consola.tipoConsola)
+      if (tipo) await asignarTipoConsola(consola.claveConsola, tipo.claveTipoConsola)
+      const cotizacion = await cotizarSesion({
+        claveConsola: consola.claveConsola,
+        modalidad: 'Abierto',
+        cantidadControles: Math.min(5, Math.max(1, consola.cantidadPersonas)),
+        duracionMinutos: null,
+        clavePromocion: null
+      })
+      await registrarSesion(cotizacion, { claveDesvelada: desvelada.claveDesvelada })
+      onIrAConsolas?.()
+    } catch (e) {
+      setError(mensajeError(e, 'No se pudo iniciar la desvelada.'))
+    } finally {
+      setIniciando(null)
+    }
+  }
 
   const cargar = useCallback(async (signal?: AbortSignal): Promise<void> => {
     try {
@@ -114,6 +152,7 @@ export function DesveladasPage({
     return (
       <>
         {aviso && <p className="mb-4 text-sm text-emerald-500">{aviso}</p>}
+        {error && <p className="mb-4 text-sm text-red-500">{error}</p>}
         <DetalleDesveladaPage
           folio={`${folioDesvelada(detalle.claveDesvelada)} · ${detalle.nombreCliente}`}
           total={detalle.total}
@@ -140,9 +179,11 @@ export function DesveladasPage({
                   key={c.claveConsola}
                   secondary
                   className="w-fit"
-                  onClick={() => onIniciarSesion?.({ claveConsola: c.claveConsola, claveDesvelada: detalle.claveDesvelada })}
+                  onClick={() => void iniciarDesvelada(detalle, c)}
                 >
-                  {nombreConsola(c.numeroConsola)} · {c.cantidadPersonas} personas
+                  {iniciando === c.claveConsola
+                    ? 'Iniciando…'
+                    : `${nombreConsola(c.numeroConsola)} · ${c.cantidadPersonas} personas · iniciar`}
                 </DemoButton>
               ))}
             </div>

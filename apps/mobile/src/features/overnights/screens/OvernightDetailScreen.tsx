@@ -13,6 +13,8 @@ import { notify } from '../../../utils/alerts';
 import { money } from '../../../utils/format';
 import { formatearFechaHora, obtenerDesveladaPorClave } from '../services/desveladasApi';
 import { confirmarDesvelada } from '../services/desveladasEscrituraApi';
+import { asignarTipoConsola, obtenerTiposConsola } from '../../consoles/services/consolasApi';
+import { cotizarSesion, registrarSesion } from '../../sessions/services/sesionesApi';
 
 function resumenConsolas(d: DesveladaDetalleApi): string {
   const personas = d.consolas.reduce(
@@ -47,6 +49,7 @@ export function OvernightDetailScreen() {
   const [error, setError] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
   const [confirmando, setConfirmando] = useState(false);
+  const [iniciando, setIniciando] = useState<number | null>(null);
 
   useEffect(() => {
     const control = new AbortController();
@@ -137,20 +140,48 @@ export function OvernightDetailScreen() {
     overnightId: String(d.claveDesvelada),
   });
 
-// Abre M-04 con la consola y la desvelada seleccionadas.
-const iniciarSesionDesdeDesvelada = (consola: DesveladaConsolaApi) => {
+// La desvelada ya está pagada: no se configura ni se cobra nada.
+// Se inicia directo (desde las 21:00) y la consola queda marcada como "Desvelada".
+const yaEsHora = Date.now() >= new Date(d.fechaHoraProgramada).getTime();
+const iniciarSesionDesdeDesvelada = async (consola: DesveladaConsolaApi) => {
   if (!confirmada) {
-    notify(
-      'Desvelada no confirmada',
-      'Primero debes confirmar la desvelada.'
-    );
+    notify('Desvelada no confirmada', 'Primero debes confirmar la desvelada.');
     return;
   }
-
-  navigate('SessionConfig', {
-    consoleId: consola.claveConsola,
-    claveDesvelada: d.claveDesvelada,
-  });
+  if (!yaEsHora) {
+    notify('Aún no es hora', 'La desvelada se puede iniciar a partir de las 21:00.');
+    return;
+  }
+  if (iniciando !== null) return;
+  setIniciando(consola.claveConsola);
+  try {
+    // La consola se usa con el tipo que se eligió al registrar la desvelada.
+    const tipos = await obtenerTiposConsola();
+    const tipo = tipos.find((t) => t.nombre === consola.tipoConsola);
+    if (tipo) await asignarTipoConsola(consola.claveConsola, tipo.claveTipoConsola);
+    const cotizacion = await cotizarSesion({
+      claveConsola: consola.claveConsola,
+      modalidad: 'Abierto',
+      cantidadControles: Math.min(5, Math.max(1, consola.cantidadPersonas)),
+      duracionMinutos: null,
+      clavePromocion: null,
+    });
+    const r = await registrarSesion({
+      claveConsola: cotizacion.claveConsola,
+      modalidad: 'Abierto',
+      cantidadControles: cotizacion.cantidadControles,
+      duracionMinutos: null,
+      clavePromocion: null,
+      claveDesvelada: d.claveDesvelada,
+    });
+    notify('Desvelada iniciada', `Consola ${consola.numeroConsola} en desvelada. Se libera sola a la apertura.`, () =>
+      navigate('SessionActive', { consoleId: r.claveConsola, claveSesionJuego: r.claveSesionJuego })
+    );
+  } catch (e) {
+    notify('No se pudo iniciar', e instanceof Error ? e.message : 'Intenta nuevamente.');
+  } finally {
+    setIniciando(null);
+  }
 };
 
   const onConfirmar = async () => {
@@ -311,9 +342,15 @@ const iniciarSesionDesdeDesvelada = (consola: DesveladaConsolaApi) => {
               </View>
 
               <PrimaryButton
-                label="Iniciar sesión"
+                label={
+                  iniciando === consola.claveConsola
+                    ? 'Iniciando…'
+                    : yaEsHora
+                      ? 'Iniciar desvelada'
+                      : 'Disponible a las 21:00'
+                }
                 height={44}
-                onPress={() => iniciarSesionDesdeDesvelada(consola)}
+                onPress={() => void iniciarSesionDesdeDesvelada(consola)}
               />
             </View>
           ))}

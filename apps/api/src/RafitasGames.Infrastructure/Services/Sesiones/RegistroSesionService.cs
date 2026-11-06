@@ -129,6 +129,13 @@ public sealed class RegistroSesionService : IRegistroSesionService
                     "No se puede iniciar la sesión porque la desvelada no está confirmada.");
             }
 
+            // La desvelada empieza a su hora (21:00); antes no se puede iniciar.
+            if (DateTime.UtcNow < desvelada.FechaHoraProgramada)
+            {
+                throw new CotizacionConflictoException(
+                    "La desvelada se puede iniciar a partir de las 21:00.");
+            }
+
             var consolaPerteneceADesvelada =
                 await _context.DetallesDesvelada
                     .AsNoTracking()

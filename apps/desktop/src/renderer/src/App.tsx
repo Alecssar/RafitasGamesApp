@@ -26,7 +26,7 @@ export default function App(): React.JSX.Element {
             {page === 'jornada' && <CajaActualPage />}
             {page === 'consolas' && <ConsolasPage inicio={inicio} onInicioUsado={() => setInicio(null)} />}
             {page === 'apartados' && <ApartadosPage onIniciarSesion={(claveConsola) => iniciarSesion({ claveConsola })} />}
-            {page === 'desveladas' && <DesveladasPage onIniciarSesion={iniciarSesion} />}
+            {page === 'desveladas' && <DesveladasPage onIrAConsolas={() => setPage('consolas')} />}
           </main>
         </div>
       )}

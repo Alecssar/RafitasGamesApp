@@ -10,6 +10,8 @@ export interface ConsolaDto {
   numeroConsola: number
   tipoConsola: string
   estadoConsola: string
+  /** Ocupada por la sesión de una desvelada. */
+  enDesvelada?: boolean
 }
 
 export interface OpcionSesionDto {
