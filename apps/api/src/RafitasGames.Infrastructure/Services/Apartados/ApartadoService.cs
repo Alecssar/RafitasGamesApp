@@ -31,6 +31,7 @@ public sealed class ApartadoService : IApartadoService
     public async Task<IReadOnlyList<ApartadoDto>> ObtenerTodosAsync(
         CancellationToken cancellationToken = default)
     {
+        await LiberarVencidosAsync(cancellationToken);
         return await ConsultarAsync(null, cancellationToken);
     }
 
@@ -38,6 +39,7 @@ public sealed class ApartadoService : IApartadoService
         int claveApartado,
         CancellationToken cancellationToken = default)
     {
+        await LiberarVencidosAsync(cancellationToken);
         var lista = await ConsultarAsync(
             a => a.ClaveApartado == claveApartado,
             cancellationToken);
@@ -182,6 +184,28 @@ public sealed class ApartadoService : IApartadoService
     }
 
     // ---------- Auxiliares ----------
+
+    // Si el cliente no llegó dentro de la tolerancia (10 min), el apartado se
+    // libera solo para que la consola no quede bloqueada.
+    private async Task LiberarVencidosAsync(CancellationToken cancellationToken)
+    {
+        var limite = DateTime.UtcNow.AddMinutes(-ToleranciaMinutos);
+        var claveVigente = await ObtenerOCrearEstadoAsync(EstadoVigente, cancellationToken);
+
+        var vencidos = await _context.Apartados
+            .Where(a => !a.Eliminado &&
+                        a.ClaveEstadoApartado == claveVigente &&
+                        a.FechaHoraReservada < limite)
+            .ToListAsync(cancellationToken);
+        if (vencidos.Count == 0)
+            return;
+
+        var claveLiberado = await ObtenerOCrearEstadoAsync(EstadoLiberado, cancellationToken);
+        foreach (var apartado in vencidos)
+            apartado.ClaveEstadoApartado = claveLiberado;
+
+        await _context.SaveChangesAsync(cancellationToken);
+    }
 
     // Consulta los apartados con su consola, tipo y estado.
     private async Task<IReadOnlyList<ApartadoDto>> ConsultarAsync(
