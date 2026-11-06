@@ -61,8 +61,7 @@ public static class LiberacionDesveladas
         {
             if (sesion.EstadoSesion == "Pausada" && sesion.FechaHoraInicioPausa is not null)
             {
-                sesion.TiempoPausadoMinutos += (int)Math.Ceiling(
-                    (ahora - sesion.FechaHoraInicioPausa.Value).TotalMinutes);
+                sesion.TiempoPausadoMinutos += (int)((ahora - sesion.FechaHoraInicioPausa.Value).TotalSeconds / 60);
                 sesion.FechaHoraInicioPausa = null;
             }
             sesion.EstadoSesion = "Finalizada";
