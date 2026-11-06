@@ -66,8 +66,8 @@ export function SessionSummaryScreen() {
   claveConsola: cotizacion.claveConsola,
   modalidad: cotizacion.modalidad,
   cantidadControles: cotizacion.cantidadControles,
-  duracionMinutos: cotizacion.duracionMinutos,
-  clavePromocion: cotizacion.clavePromocion,
+  duracionMinutos: cotizacion.modalidad === 'Fijo' ? cotizacion.duracionMinutos : null,
+  clavePromocion: cotizacion.modalidad === 'Promoción' ? cotizacion.clavePromocion : null,
   claveDesvelada: claveDesvelada ?? null,
 });
     navigate('SessionActive', {

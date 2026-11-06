@@ -122,8 +122,9 @@ export const registrarSesion = (
       claveConsola: c.claveConsola,
       modalidad: c.modalidad,
       cantidadControles: c.cantidadControles,
-      duracionMinutos: c.duracionMinutos,
-      clavePromocion: c.clavePromocion,
+      // Fijo manda la duración; Promoción manda solo la promoción.
+      duracionMinutos: c.modalidad === 'Fijo' ? c.duracionMinutos : null,
+      clavePromocion: c.modalidad === 'Promoción' ? c.clavePromocion : null,
       metodoPago: extra.metodoPago ?? null,
       claveDesvelada: extra.claveDesvelada ?? null
     }

@@ -51,8 +51,9 @@ export function SessionPaymentScreen() {
         claveConsola: cotizacion.claveConsola,
         modalidad: cotizacion.modalidad as 'Fijo' | 'Promoción',
         cantidadControles: cotizacion.cantidadControles,
-        duracionMinutos: cotizacion.duracionMinutos,
-        clavePromocion: cotizacion.clavePromocion,
+        // Fijo manda la duración; Promoción manda solo la promoción (su duración ya está en ella).
+        duracionMinutos: cotizacion.modalidad === 'Fijo' ? cotizacion.duracionMinutos : null,
+        clavePromocion: cotizacion.modalidad === 'Promoción' ? cotizacion.clavePromocion : null,
         metodoPago: metodo,
       });
       if (r.estadoSesion === 'PendientePago') {
