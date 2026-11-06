@@ -61,7 +61,14 @@ export function OvernightDetailScreen() {
             <Text style={styles.paidText}>Sin saldo pendiente</Text>
           </View>
         ) : (
-          <PrimaryButton label="Solicitar pago restante" height={48} onPress={() => navigate('RegisterPayment', { overnightId: o.id })} />
+          <PrimaryButton
+  label="Solicitar pago restante"
+  height={48}
+  onPress={() => navigate('RegisterPayment', {
+    origen: 'desvelada',
+    overnightId: o.id,
+  })}
+/>
         )}
         <Text style={styles.foot}>Reprogramación: solo Dueño y según requisitos.</Text>
       </Card>

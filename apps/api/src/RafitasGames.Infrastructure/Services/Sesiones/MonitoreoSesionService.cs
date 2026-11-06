@@ -92,7 +92,8 @@ public sealed class MonitoreoSesionService : IMonitoreoSesionService
             transcurrido,
             pausado,
             efectivo,
-            restante
+            restante,
+            sesion.CantidadControles
         );
     }
 }

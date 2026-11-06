@@ -21,7 +21,15 @@ type Method = 'Efectivo' | 'Transferencia';
  *  C) Pago restante                → ya existe un anticipo
  */
 export function RegisterPaymentScreen() {
-  const { overnightId, draft } = useRouteParams('RegisterPayment');
+  const params = useRouteParams('RegisterPayment');
+
+const overnightId = params?.origen === 'desvelada'
+  ? params.overnightId
+  : undefined;
+
+const draft = params?.origen === 'desvelada'
+  ? params.draft
+  : undefined;
   const { goBack, popThenNavigate } = useNavigation();
   const { overnights, consoles, addOvernightPayment, createOvernight, addTransfer } = useDemoStore();
 

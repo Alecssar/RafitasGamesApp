@@ -1,6 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
+﻿using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -15,5 +13,7 @@ public sealed record RegistrarSesionRespuestaDto(
     int CantidadControles,
     int? DuracionMinutos,
     decimal? Total,
-    bool RequierePagoPrevio
+    bool RequierePagoPrevio,
+    decimal? MontoAnticipo,
+    string EstadoPago
 );

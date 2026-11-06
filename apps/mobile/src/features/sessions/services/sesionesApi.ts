@@ -130,6 +130,7 @@ export interface MonitoreoSesionRespuestaDto {
   tiempoPausadoSegundosEstimado: number;
   tiempoEfectivoSegundos: number;
   tiempoRestanteSegundos: number | null;
+  cantidadControles: number;
 }
 
 export async function obtenerMonitoreoSesion(
@@ -251,16 +252,11 @@ export async function obtenerSesionActivaPorConsola(
 
   return datos as ConsultarSesionRespuestaDto;
 }
-
-// DTO independiente para registrar sesiones.
-// Permite relacionar una sesión con una desvelada.
-export interface RegistrarSesionSolicitudDto {
-  claveConsola: number;
-  modalidad: string;
-  cantidadControles: number;
-  duracionMinutos: number | null;
-  clavePromocion: number | null;
+export interface RegistrarSesionSolicitudDto
+  extends CotizarSesionSolicitudDto {
   claveDesvelada?: number | null;
+  metodoPago?: 'Efectivo' | 'Transferencia';
+  claveSesionJuego?: number;
 }
 
 export interface RegistrarSesionRespuestaDto {
@@ -357,7 +353,110 @@ export async function finalizarSesion(
     }
   );
 
-  return await procesarRespuesta(
-    respuesta
-  ) as ConsultarSesionRespuestaDto;
+  return await procesarRespuesta(respuesta) as ConsultarSesionRespuestaDto;
+}
+export interface CotizarControlesRespuestaDto {
+  claveSesionJuego: number;
+  cantidadActual: number;
+  cantidadAgregar: number;
+  cantidadResultante: number;
+  precioUnitarioControlExtra: number;
+  importeAdicional: number;
+  importeControlesExtraTotal: number;
+}
+
+export interface AgregarControlesSolicitudDto {
+  cantidadEsperada: number;
+  cantidadAgregar: number;
+  importeAdicionalConfirmado: number;
+}
+
+export async function cotizarAgregarControles(
+  claveSesionJuego: number,
+  cantidadAgregar: number
+): Promise<CotizarControlesRespuestaDto> {
+  if (!Number.isInteger(claveSesionJuego) || claveSesionJuego <= 0 ||
+      !Number.isInteger(cantidadAgregar) || cantidadAgregar < 1 || cantidadAgregar > 5) {
+    throw new Error('Identificadores o cantidad de controles inválidos.');
+  }
+  const respuesta = await fetch(
+    `${obtenerUrlBaseApi()}/api/sesiones/${claveSesionJuego}/controles/cotizacion?cantidadAgregar=${cantidadAgregar}`,
+    { method: 'GET', headers: { Accept: 'application/json' } }
+  );
+  return await procesarRespuesta(respuesta) as CotizarControlesRespuestaDto;
+}
+
+export async function agregarControlesSesion(
+  claveSesionJuego: number,
+  solicitud: AgregarControlesSolicitudDto
+): Promise<ConsultarSesionRespuestaDto> {
+  if (!Number.isInteger(claveSesionJuego) || claveSesionJuego <= 0) {
+    throw new Error('Identificador de sesión inválido.');
+  }
+  const respuesta = await fetch(
+    `${obtenerUrlBaseApi()}/api/sesiones/${claveSesionJuego}/controles`,
+    {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(solicitud),
+    }
+  );
+  return await procesarRespuesta(respuesta) as ConsultarSesionRespuestaDto;
+}
+
+
+// Opciones de cambio originadas en la BD; no son el catálogo de ejemplo de Desktop.
+export interface ConsolaDestinoCambioDto {
+  claveConsola: number;
+  numeroConsola: number;
+  tipoConsola: string;
+  serie: string;
+  compatible: boolean;
+}
+
+export interface OpcionesCambioConsolaRespuestaDto {
+  claveSesionJuego: number;
+  claveConsolaActual: number;
+  numeroConsolaActual: number;
+  serieActual: string;
+  consolasDisponibles: ConsolaDestinoCambioDto[];
+}
+
+export async function obtenerOpcionesCambioConsola(
+  claveSesionJuego: number
+): Promise<OpcionesCambioConsolaRespuestaDto> {
+  if (!Number.isInteger(claveSesionJuego) || claveSesionJuego <= 0) {
+    throw new Error('Identificador de sesión inválido.');
+  }
+  const respuesta = await fetch(
+    `${obtenerUrlBaseApi()}/api/sesiones/${claveSesionJuego}/cambio-consola/opciones`,
+    { method: 'GET', headers: { Accept: 'application/json' } }
+  );
+  const datos = await procesarRespuesta(respuesta);
+  if (!datos || typeof datos !== 'object' || Array.isArray(datos) ||
+      !Array.isArray((datos as Partial<OpcionesCambioConsolaRespuestaDto>).consolasDisponibles)) {
+    throw new Error('Respuesta de destinos de consola inválida.');
+  }
+  return datos as OpcionesCambioConsolaRespuestaDto;
+}
+
+export async function cambiarConsolaSesion(
+  claveSesionJuego: number,
+  claveConsolaOrigenEsperada: number,
+  claveConsolaDestino: number
+): Promise<ConsultarSesionRespuestaDto> {
+  if (![claveSesionJuego, claveConsolaOrigenEsperada, claveConsolaDestino]
+      .every(n => Number.isInteger(n) && n > 0) ||
+      claveConsolaOrigenEsperada === claveConsolaDestino) {
+    throw new Error('Identificadores de consola inválidos.');
+  }
+  const respuesta = await fetch(
+    `${obtenerUrlBaseApi()}/api/sesiones/${claveSesionJuego}/cambiar-consola`,
+    {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ claveConsolaOrigenEsperada, claveConsolaDestino }),
+    }
+  );
+  return await procesarRespuesta(respuesta) as ConsultarSesionRespuestaDto;
 }

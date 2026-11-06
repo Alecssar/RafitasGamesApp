@@ -132,25 +132,26 @@ export function OvernightDetailScreen() {
   const colorNota = pagadaCompleta ? colors.green : colors.yellow;
 
   const irAPagar = () =>
-    navigate('RegisterPayment', {
-      overnightId: String(d.claveDesvelada),
-    });
+  navigate('RegisterPayment', {
+    origen: 'desvelada',
+    overnightId: String(d.claveDesvelada),
+  });
 
-  // Abre M-04 con la consola y la desvelada seleccionadas.
-  const iniciarSesionDesdeDesvelada = (consola: DesveladaConsolaApi) => {
-    if (!confirmada) {
-      notify(
-        'Desvelada no confirmada',
-        'Primero debes confirmar la desvelada.'
-      );
-      return;
-    }
+// Abre M-04 con la consola y la desvelada seleccionadas.
+const iniciarSesionDesdeDesvelada = (consola: DesveladaConsolaApi) => {
+  if (!confirmada) {
+    notify(
+      'Desvelada no confirmada',
+      'Primero debes confirmar la desvelada.'
+    );
+    return;
+  }
 
-    navigate('SessionConfig', {
-      consoleId: consola.claveConsola,
-      claveDesvelada: d.claveDesvelada,
-    });
-  };
+  navigate('SessionConfig', {
+    consoleId: consola.claveConsola,
+    claveDesvelada: d.claveDesvelada,
+  });
+};
 
   const onConfirmar = async () => {
     if (confirmando) return;

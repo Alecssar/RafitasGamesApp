@@ -21,7 +21,6 @@ public sealed class RegistroSesionService : IRegistroSesionService
         _context = context;
         _cotizacionService = cotizacionService;
     }
-
     public async Task<RegistrarSesionRespuestaDto> RegistrarAsync(
         RegistrarSesionSolicitudDto solicitud,
         CancellationToken cancellationToken = default)
@@ -54,7 +53,19 @@ public sealed class RegistroSesionService : IRegistroSesionService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(solicitud);
+        if (solicitud.Modalidad != "Abierto" &&
+            solicitud.MetodoPago is not ("Efectivo" or "Transferencia"))
+        {
+            throw new ArgumentException(
+                "El método de pago debe ser Efectivo o Transferencia.");
+        }
 
+        if (solicitud.Modalidad == "Abierto" &&
+            !string.IsNullOrWhiteSpace(solicitud.MetodoPago))
+        {
+            throw new ArgumentException(
+                "La modalidad Abierto no requiere método de pago.");
+        }
         await using var transaccion = await _context.Database
             .BeginTransactionAsync(
                 System.Data.IsolationLevel.Serializable,
@@ -148,8 +159,22 @@ public sealed class RegistroSesionService : IRegistroSesionService
             throw new CotizacionConflictoException(
                 "La consola no está disponible.");
         }
+        if (solicitud.ClaveSesionJuego.HasValue)
+        {
+            if (solicitud.MetodoPago != "Efectivo")
+            {
+                throw new ArgumentException(
+                    "Una sesión pendiente solo puede continuarse mediante efectivo.");
+            }
 
-        // 6. Recalcular la cotización con datos de PostgreSQL.
+            return await ContinuarSesionConEfectivoAsync(
+                solicitud,
+                consola,
+                jornadasAbiertas[0],
+                transaccion,
+                cancellationToken);
+        }
+        // 3. Recalcular la cotización con datos de PostgreSQL.
         var cotizacion = await _cotizacionService.CotizarAsync(
             new CotizarSesionSolicitudDto(
                 solicitud.ClaveConsola,
@@ -194,14 +219,6 @@ public sealed class RegistroSesionService : IRegistroSesionService
             clavePrecioControlExtra = precioControl.ClavePrecioControlExtra;
             precioControlExtraUnitario = precioControl.PrecioPorControl;
         }
-
-        if (cotizacion.RequierePagoPrevio)
-        {
-            throw new CotizacionConflictoException(
-                "Esta modalidad requiere confirmar el pago previo antes de iniciar la sesión.");
-        }
-
-        // 7. Comprobar que no exista otra sesión activa en la consola.
         var existeSesionSinFinalizar = await _context.SesionesJuego
             .AsNoTracking()
             .AnyAsync(
@@ -215,8 +232,16 @@ public sealed class RegistroSesionService : IRegistroSesionService
             throw new CotizacionConflictoException(
                 "La consola ya tiene una sesión sin finalizar.");
         }
-
-        // 8. Preparar la sesión.
+        var requierePagoPrevio = cotizacion.RequierePagoPrevio;
+        var esTransferenciaPendiente =
+            requierePagoPrevio &&
+            solicitud.MetodoPago == "Transferencia";
+        var estadoInicial = esTransferenciaPendiente
+            ? "PendientePago"
+            : "Activa";
+        var fechaHoraInicio = esTransferenciaPendiente
+            ? (DateTime?)null
+            : DateTime.UtcNow;
         var sesionPreparada = new SesionJuego
         {
             ClaveConsola = consola.ClaveConsola,
@@ -226,46 +251,67 @@ public sealed class RegistroSesionService : IRegistroSesionService
             ClaveTarifa = cotizacion.ClaveTarifa,
             ClavePromocion = cotizacion.ClavePromocion,
             ClavePrecioControlExtra = clavePrecioControlExtra,
-
             ModalidadSesion = cotizacion.Modalidad,
-            EstadoSesion = "Activa",
-            FechaHoraInicio = DateTime.UtcNow,
+            EstadoSesion = estadoInicial,
+            FechaHoraInicio = fechaHoraInicio,
             FechaHoraFin = null,
-
             DuracionContratadaMinutos = cotizacion.DuracionMinutos,
             TiempoPausadoMinutos = 0,
             FechaHoraInicioPausa = null,
             CantidadControles = cotizacion.CantidadControles,
-
             PrecioHoraAplicado = cotizacion.PrecioHoraAplicado,
             PrecioServicioAplicado = cotizacion.PrecioBase,
             PrecioControlExtraAplicado = precioControlExtraUnitario,
 
             Eliminado = false
         };
-
-        // 9. Obtener el estado Ocupada.
-        var claveEstadoOcupada = await _context.EstadosConsola
-            .AsNoTracking()
-            .Where(e => !e.Eliminado && e.Nombre == "Ocupada")
-            .Select(e => (int?)e.ClaveEstadoConsola)
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (claveEstadoOcupada is null)
+            if (!esTransferenciaPendiente)
         {
-            throw new CotizacionConflictoException(
-                "No existe un estado de consola Ocupada válido.");
+            var claveEstadoOcupada = await _context.EstadosConsola
+                .AsNoTracking()
+                .Where(e => !e.Eliminado && e.Nombre == "Ocupada")
+                .Select(e => (int?)e.ClaveEstadoConsola)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (claveEstadoOcupada is null)
+            {
+                throw new CotizacionConflictoException(
+                    "No existe un estado de consola Ocupada válido.");
+            }
+            consola.ClaveEstadoConsola = claveEstadoOcupada.Value;
         }
-
-        // 10. Actualizar consola y registrar sesión.
-        consola.ClaveEstadoConsola = claveEstadoOcupada.Value;
-
         _context.SesionesJuego.Add(sesionPreparada);
-
+        // Primer guardado: obtener la clave de la sesión.
         await _context.SaveChangesAsync(cancellationToken);
+        // Segundo paso: registrar el pago inicial.
+        if (requierePagoPrevio)
+        {
+            if (cotizacion.MontoAnticipo is null ||
+                cotizacion.MontoAnticipo <= 0)
+            {
+                throw new CotizacionConflictoException(
+                    "El monto del anticipo no es válido.");
+            }
+            var pago = new Pago
+            {
+                ClaveJornada = jornadasAbiertas[0],
+                ClaveSesionJuego = sesionPreparada.ClaveSesionJuego,
+                ClaveDesvelada = null,
+                MontoPagado = cotizacion.MontoAnticipo.Value,
+                MetodoPago = solicitud.MetodoPago!,
+                EstadoVerificacionTransferencia =
+                    solicitud.MetodoPago == "Transferencia"
+                        ? "Pendiente"
+                        : null,
+                FechaHoraPago = DateTime.UtcNow,
+                Eliminado = false
+            };
 
+            _context.Pagos.Add(pago);
+
+            // Segundo guardado: persistir el pago.
+            await _context.SaveChangesAsync(cancellationToken);
+        }
         await transaccion.CommitAsync(cancellationToken);
-
         return new RegistrarSesionRespuestaDto(
             sesionPreparada.ClaveSesionJuego,
             sesionPreparada.ClaveConsola,
@@ -275,7 +321,112 @@ public sealed class RegistroSesionService : IRegistroSesionService
             sesionPreparada.CantidadControles,
             sesionPreparada.DuracionContratadaMinutos,
             cotizacion.Total,
-            cotizacion.RequierePagoPrevio
-        );
+            cotizacion.RequierePagoPrevio,
+            cotizacion.MontoAnticipo,
+            solicitud.Modalidad == "Abierto" ? "NoAplica" :
+            solicitud.MetodoPago == "Efectivo" ? "Pagado" : "Pendiente"
+    );
+
+    }
+    private async Task<RegistrarSesionRespuestaDto>
+    ContinuarSesionConEfectivoAsync(
+        RegistrarSesionSolicitudDto solicitud,
+        Consola consola,
+        int claveJornadaActual,
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaccion,
+        CancellationToken cancellationToken)
+    {
+        var sesion = await _context.SesionesJuego
+            .FromSqlInterpolated($"""
+            SELECT * FROM "SesionJuego"
+            WHERE "ClaveSesionJuego" = {solicitud.ClaveSesionJuego!.Value}
+            FOR UPDATE
+            """)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (sesion is null || sesion.Eliminado)
+            throw new KeyNotFoundException("Sesión no encontrada.");
+        if (sesion.ClaveConsola != consola.ClaveConsola ||
+            sesion.EstadoSesion != "PendientePago" ||
+            sesion.FechaHoraInicio != null ||
+            sesion.FechaHoraFin != null ||
+            sesion.ModalidadSesion == "Abierto")
+        {
+            throw new CotizacionConflictoException(
+                "La sesión no puede continuarse.");
+        }
+        var existeTransferenciaRechazada = await _context.Pagos
+            .AnyAsync(p =>
+                p.ClaveSesionJuego == sesion.ClaveSesionJuego &&
+                !p.Eliminado &&
+                p.MetodoPago == "Transferencia" &&
+                p.EstadoVerificacionTransferencia == "Rechazada",
+                cancellationToken);
+        if (!existeTransferenciaRechazada)
+            throw new CotizacionConflictoException(
+                "La sesión no tiene una transferencia rechazada.");
+
+        var existeOtroPago = await _context.Pagos
+            .AnyAsync(p =>
+                p.ClaveSesionJuego == sesion.ClaveSesionJuego &&
+                !p.Eliminado &&
+                !(p.MetodoPago == "Transferencia" &&
+                  p.EstadoVerificacionTransferencia == "Rechazada"),
+                cancellationToken);
+        if (existeOtroPago)
+            throw new CotizacionConflictoException(
+                "La sesión ya tiene otro pago registrado.");
+        if (sesion.PrecioServicioAplicado is null ||
+            sesion.PrecioServicioAplicado <= 0)
+        {
+            throw new CotizacionConflictoException(
+                "El precio base de la sesión no es válido.");
+        }
+        var claveEstadoOcupada = await _context.EstadosConsola
+            .Where(e => !e.Eliminado && e.Nombre == "Ocupada")
+            .Select(e => (int?)e.ClaveEstadoConsola)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (claveEstadoOcupada is null)
+            throw new CotizacionConflictoException(
+                "No existe un estado de consola Ocupada válido.");
+        var montoBase = sesion.PrecioServicioAplicado.Value;
+        var controlesExtra = Math.Max(0, sesion.CantidadControles - 2);
+        var montoTotal = montoBase;
+        if (controlesExtra > 0)
+        {
+            if (sesion.PrecioControlExtraAplicado is null)
+                throw new CotizacionConflictoException(
+                    "No existe un precio registrado para los controles extra.");
+
+            montoTotal +=
+                controlesExtra * sesion.PrecioControlExtraAplicado.Value;
+        }
+        sesion.EstadoSesion = "Activa";
+        sesion.FechaHoraInicio = DateTime.UtcNow;
+        consola.ClaveEstadoConsola = claveEstadoOcupada.Value;
+        _context.Pagos.Add(new Pago
+        {
+            ClaveJornada = claveJornadaActual,
+            ClaveSesionJuego = sesion.ClaveSesionJuego,
+            ClaveDesvelada = null,
+            MontoPagado = montoBase,
+            MetodoPago = "Efectivo",
+            EstadoVerificacionTransferencia = null,
+            FechaHoraPago = DateTime.UtcNow,
+            Eliminado = false
+        });
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaccion.CommitAsync(cancellationToken);
+        return new RegistrarSesionRespuestaDto(
+            sesion.ClaveSesionJuego,
+            sesion.ClaveConsola,
+            sesion.ClaveJornada,
+            sesion.ModalidadSesion,
+            sesion.EstadoSesion,
+            sesion.CantidadControles,
+            sesion.DuracionContratadaMinutos,
+            montoTotal,
+            true,
+            montoBase,
+            "Pagado");
     }
 }

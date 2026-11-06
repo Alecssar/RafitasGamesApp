@@ -15,5 +15,6 @@ public sealed record MonitoreoSesionRespuestaDto(
     long TiempoTranscurridoSegundos,
     long TiempoPausadoSegundosEstimado,
     long TiempoEfectivoSegundos,
-    long? TiempoRestanteSegundos
+    long? TiempoRestanteSegundos,
+    int CantidadControles
 );

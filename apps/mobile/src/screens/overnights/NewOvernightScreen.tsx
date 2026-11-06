@@ -58,8 +58,9 @@ export function NewOvernightScreen() {
       return;
     }
     navigate('RegisterPayment', {
-      draft: { client: client.trim(), date: `${day} · ${hour}`, consoles: items, payments: [] },
-    });
+  origen: 'desvelada',
+  draft: { client: client.trim(), date: `${day} · ${hour}`, consoles: items, payments: [] },
+});
   };
 
   const sheetOptions: SelectOption<string | number>[] =

@@ -2,19 +2,14 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using RafitasGames.Infrastructure.Persistence;
-
 using RafitasGames.Application.Features.Consolas.Interfaces;
 using RafitasGames.Infrastructure.Services.Consolas;
-
 using RafitasGames.Application.Features.Sesiones.Interfaces;
 using RafitasGames.Infrastructure.Services.Sesiones;
-
 using RafitasGames.Application.Features.Desveladas.Interfaces;
 using RafitasGames.Infrastructure.Services.Desveladas;
-
 using RafitasGames.Application.Features.Jornadas.Interfaces;
 using RafitasGames.Infrastructure.Services.Jornadas;
-
 using RafitasGames.Application.Features.Caja.Interfaces;
 using RafitasGames.Infrastructure.Services.Caja;
 
@@ -29,14 +24,10 @@ using RafitasGames.Infrastructure.Services.Tarifas;
 
 using RafitasGames.Application.Features.Seguridad.Interfaces;
 using RafitasGames.Infrastructure.Services.Seguridad;
-
 using RafitasGames.Application.Features.Estadisticas.Interfaces;
 using RafitasGames.Application.Features.Configuracion.Interfaces;
 using RafitasGames.Infrastructure.Services.Estadisticas;
 using RafitasGames.Infrastructure.Services.Configuracion;
-
-
-
 namespace RafitasGames.Infrastructure;
 
 public static class DependencyInjection
@@ -64,6 +55,8 @@ public static class DependencyInjection
         services.AddScoped<IPausaReanudacionSesionService, PausaReanudacionSesionService>();
         services.AddScoped<IFinalizacionSesionService, FinalizacionSesionService>();
         services.AddScoped<IMonitoreoSesionService, MonitoreoSesionService>();
+        services.AddScoped<IControlesSesionService, ControlesSesionService>();
+        services.AddScoped<ICambioConsolaSesionService, CambioConsolaSesionService>();
 
         // Desveladas
         services.AddScoped<IDesveladaConsultaService, DesveladaConsultaService>();

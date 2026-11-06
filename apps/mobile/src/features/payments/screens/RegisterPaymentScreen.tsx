@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { PrimaryButton } from '../../../components/Buttons';
@@ -12,7 +12,12 @@ import { notify } from '../../../utils/alerts';
 import { money } from '../../../utils/format';
 import { obtenerDesveladaPorClave } from '../../overnights/services/desveladasApi';
 import { registrarPagoDesvelada } from '../../overnights/services/desveladasEscrituraApi';
-
+import {
+  cotizarCierreSesion,
+  finalizarSesion,
+  obtenerMonitoreoSesion,
+  type CotizarCierreSesionRespuestaDto,
+} from '../../sessions/services/sesionesApi';
 type Metodo = 'Efectivo' | 'Transferencia';
 
 /** Solo dígitos y un punto, con máximo 2 decimales. */
@@ -27,9 +32,18 @@ const aTexto = (n: number): string => String(Number(n.toFixed(2)));
 export function RegisterPaymentScreen() {
   const { navigate } = useNavigation();
   const params = useRouteParams('RegisterPayment');
-  const overnightId = params?.overnightId;
-  const clave = Number(overnightId);
 
+const esSesion = params?.origen === 'sesion';
+
+const claveSesionJuego = esSesion
+  ? params.claveSesionJuego
+  : undefined;
+
+const overnightId = params?.origen === 'desvelada'
+  ? params.overnightId
+  : undefined;
+
+const clave = Number(overnightId);
   // undefined = cargando · null = no existe
   const [d, setD] = useState<DesveladaDetalleApi | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
@@ -37,23 +51,292 @@ export function RegisterPaymentScreen() {
   const [monto, setMonto] = useState('');
   const [metodo, setMetodo] = useState<Metodo>('Efectivo');
   const [guardando, setGuardando] = useState(false);
-
+  const [cotizacionSesion, setCotizacionSesion] =
+  useState<CotizarCierreSesionRespuestaDto | null | undefined>(undefined);
+const [errorSesion, setErrorSesion] = useState<string | null>(null);
+const bloqueoPagoSesion = useRef(false);
+const [resultadoSesion, setResultadoSesion] =
+  useState<'Finalizada' | 'PendientePagoCierre' | null>(null);
+const [cierreSinConfirmar, setCierreSinConfirmar] = useState(false);
+const [mensajeSesion, setMensajeSesion] = useState<string | null>(null);
   useEffect(() => {
     if (!overnightId) return undefined;
-
     const control = new AbortController();
     setD(undefined);
     setError(null);
-
     obtenerDesveladaPorClave(clave, control.signal)
       .then(setD)
       .catch((e: unknown) => {
         if (control.signal.aborted) return;
         setError(e instanceof Error ? e.message : 'No se pudo cargar la desvelada.');
       });
-
     return () => control.abort();
   }, [overnightId, clave, intento]);
+  useEffect(() => {
+  if (!esSesion || !claveSesionJuego) {
+    setCotizacionSesion(null);
+    setErrorSesion(null);
+    return;
+  }
+
+  let vigente = true;
+
+  setCotizacionSesion(undefined);
+  setErrorSesion(null);
+
+  cotizarCierreSesion(claveSesionJuego)
+    .then((cotizacion) => {
+      if (!vigente) return;
+
+      if (
+        cotizacion.claveSesionJuego !== claveSesionJuego ||
+        !Number.isFinite(cotizacion.total) ||
+        cotizacion.total < 0
+      ) {
+        throw new Error('El servidor devolvió una cotización de cierre inválida.');
+      }
+
+      setCotizacionSesion(cotizacion);
+    })
+    .catch((e: unknown) => {
+      if (!vigente) return;
+
+      setErrorSesion(
+        e instanceof Error
+          ? e.message
+          : 'No se pudo consultar el importe del cierre.'
+      );
+      setCotizacionSesion(null);
+    });
+
+  return () => {
+    vigente = false;
+  };
+}, [esSesion, claveSesionJuego, intento]);
+
+const cotizacion = cotizacionSesion;
+if (
+  !claveSesionJuego ||
+  !cotizacion ||
+  guardando ||
+  cierreSinConfirmar ||
+  bloqueoPagoSesion.current
+) return;
+const registrarCierreSesion = async () => {
+  if (
+    !claveSesionJuego ||
+    !cotizacionSesion ||
+    guardando ||
+    cierreSinConfirmar ||
+    bloqueoPagoSesion.current
+  ) return;
+
+  const total = cotizacion.total;
+  const recibido = total === 0 ? 0 : Number(monto);
+
+  if (!Number.isFinite(recibido) || recibido < total) {
+    notify('Monto insuficiente', 'El monto recibido debe cubrir el total del cierre.');
+    return;
+  }
+
+  if (metodo === 'Transferencia' && recibido !== total) {
+    notify('Monto incorrecto', 'La transferencia debe coincidir exactamente con el total.');
+    return;
+  }
+
+  bloqueoPagoSesion.current = true;
+  setGuardando(true);
+  setMensajeSesion(null);
+
+  try {
+    const sesion = await finalizarSesion(claveSesionJuego, {
+      metodoPago: metodo,
+      totalConfirmado: total,
+      montoRecibido: metodo === 'Transferencia' ? total : recibido,
+    });
+
+    if (sesion.claveSesionJuego !== claveSesionJuego) {
+      throw new Error('La respuesta corresponde a otra sesión.');
+    }
+
+    if (!['Finalizada', 'PendientePagoCierre'].includes(sesion.estadoSesion)) {
+      throw new Error('El servidor no confirmó un estado de cierre válido.');
+    }
+
+    setResultadoSesion(sesion.estadoSesion as 'Finalizada' | 'PendientePagoCierre');
+  } catch (error: unknown) {
+    try {
+      const actual = await obtenerMonitoreoSesion(claveSesionJuego);
+
+      if (actual.claveSesionJuego !== claveSesionJuego) {
+        throw new Error('El monitoreo corresponde a otra sesión.');
+      }
+
+      if (
+        actual.estadoSesion === 'Finalizada' ||
+        actual.estadoSesion === 'PendientePagoCierre'
+      ) {
+        setResultadoSesion(actual.estadoSesion);
+      } else if (['Activa', 'Pausada'].includes(actual.estadoSesion)) {
+        setMensajeSesion(
+          'El servidor no confirma el cierre. Se consultó el estado actual; actualiza la cotización antes de volver a intentar.'
+        );
+        setMonto('');
+        setIntento(n => n + 1);
+      } else {
+        setCierreSinConfirmar(true);
+        setMensajeSesion(
+          'No se pudo determinar el resultado. No repitas el pago hasta verificar el estado de la sesión.'
+        );
+      }
+    } catch {
+      setCierreSinConfirmar(true);
+      setMensajeSesion(
+        'No se pudo verificar el resultado. No repitas el pago hasta confirmar el estado de la sesión.'
+      );
+    }
+  } finally {
+    bloqueoPagoSesion.current = false;
+    setGuardando(false);
+  }
+};
+
+if (esSesion) {
+  if (!claveSesionJuego) {
+    return (
+      <ScreenContainer title="Registrar pago">
+        <Text style={styles.sub}>Identificador de sesión inválido.</Text>
+      </ScreenContainer>
+    );
+  }
+
+  if (errorSesion) {
+    return (
+      <ScreenContainer title="Registrar pago">
+        <View style={styles.centro}>
+          <Text style={styles.mensaje}>No se pudo cotizar el cierre.</Text>
+          <Text style={styles.sub}>{errorSesion}</Text>
+          <PrimaryButton
+            label="Reintentar"
+            onPress={() => setIntento(n => n + 1)}
+          />
+        </View>
+      </ScreenContainer>
+    );
+  }
+
+  if (!cotizacionSesion) {
+    return (
+      <ScreenContainer title="Registrar pago">
+        <View style={styles.centro}>
+          <ActivityIndicator color={colors.red} />
+          <Text style={styles.sub}>Calculando cierre de sesión…</Text>
+        </View>
+      </ScreenContainer>
+    );
+  }
+
+  return (
+    <ScreenContainer title="Registrar pago" subtitle="Cierre de sesión">
+      <Card flat style={styles.section}>
+        <Text style={styles.sectionTitle}>DESGLOSE DEL CIERRE</Text>
+
+        <KeyValueRow
+          label="Horas cobradas"
+          value={String(cotizacionSesion.horasCobradas)}
+        />
+        <KeyValueRow
+          label="Importe por horas"
+          value={money(cotizacionSesion.importeHoras)}
+        />
+        <KeyValueRow
+          label="Controles extra"
+          value={money(cotizacionSesion.importeControlesExtra)}
+        />
+        <KeyValueRow
+          label="Total a pagar"
+          value={money(cotizacionSesion.total)}
+          valueColor={colors.yellow}
+        />
+      </Card>
+
+      {resultadoSesion ? (
+        <Card flat style={styles.section}>
+          <Text style={styles.sectionTitle}>
+            {resultadoSesion === 'Finalizada'
+              ? 'SESIÓN FINALIZADA'
+              : 'TRANSFERENCIA PENDIENTE'}
+          </Text>
+          <Text style={styles.sub}>
+            {resultadoSesion === 'Finalizada'
+              ? 'El cierre fue confirmado y la consola quedó liberada.'
+              : 'El cierre fue registrado, pero la consola permanece ocupada hasta que el Dueño verifique la transferencia.'}
+          </Text>
+        </Card>
+      ) : (
+        <Card flat style={styles.section}>
+          <Text style={styles.sectionTitle}>DATOS DEL PAGO</Text>
+
+          {cotizacionSesion.total > 0 ? (
+            <>
+              <Text style={styles.tileLabel}>Monto recibido</Text>
+              <TextInput
+                value={monto}
+                onChangeText={v => setMonto(limpiarMonto(v))}
+                placeholder="$0.00"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="decimal-pad"
+                style={styles.input}
+                editable={!guardando && !cierreSinConfirmar}
+              />
+
+              <Pressable
+                onPress={() => setMonto(aTexto(cotizacionSesion.total))}
+                style={styles.quick}
+              >
+                <Text style={styles.quickText}>Importe exacto</Text>
+              </Pressable>
+            </>
+          ) : (
+            <Text style={styles.sub}>
+              No existe saldo pendiente. El cierre no generará un pago.
+            </Text>
+          )}
+
+          <Text style={styles.tileLabel}>Método de pago</Text>
+          <View style={styles.row}>
+            {(['Efectivo', 'Transferencia'] as const).map(m => (
+              <Pressable
+                key={m}
+                onPress={() => setMetodo(m)}
+                disabled={guardando || cierreSinConfirmar || cotizacionSesion.total === 0}
+                style={[styles.chip, metodo === m && styles.chipActivo]}
+              >
+                <Text style={styles.chipText}>{m}</Text>
+              </Pressable>
+            ))}
+          </View>
+
+          {metodo === 'Transferencia' && cotizacionSesion.total > 0 && (
+            <Text style={styles.caption}>
+              La transferencia quedará pendiente de verificación del Dueño.
+            </Text>
+          )}
+
+          {mensajeSesion && (
+            <Text style={styles.warn}>{mensajeSesion}</Text>
+          )}
+
+          <PrimaryButton
+            label={guardando ? 'Registrando…' : 'Confirmar cierre'}
+            onPress={registrarCierreSesion}
+            disabled={guardando || cierreSinConfirmar}
+          />
+        </Card>
+      )}
+    </ScreenContainer>
+  );
+}
 
   if (!overnightId) {
     return (
@@ -63,7 +346,6 @@ export function RegisterPaymentScreen() {
       </ScreenContainer>
     );
   }
-
   if (error) {
     return (
       <ScreenContainer title="Registrar pago">
@@ -75,7 +357,6 @@ export function RegisterPaymentScreen() {
       </ScreenContainer>
     );
   }
-
   if (d === undefined) {
     return (
       <ScreenContainer title="Registrar pago">
@@ -86,7 +367,6 @@ export function RegisterPaymentScreen() {
       </ScreenContainer>
     );
   }
-
   if (d === null) {
     return (
       <ScreenContainer title="Registrar pago">
