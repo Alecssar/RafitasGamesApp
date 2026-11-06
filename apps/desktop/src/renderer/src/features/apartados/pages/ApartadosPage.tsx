@@ -138,7 +138,11 @@ function Disponibilidad({ texto, ocupada }: { texto: string; ocupada: boolean })
 }
 
 // ---------- Página principal ----------
-export function ApartadosPage(): React.JSX.Element {
+export function ApartadosPage({
+  onIniciarSesion
+}: {
+  onIniciarSesion?: (claveConsola: number) => void
+} = {}): React.JSX.Element {
   const [vista, setVista] = useState<Vista>('lista')
   const [apartados, setApartados] = useState<Apartado[]>([])
   const [consolas, setConsolas] = useState<ConsolaDto[]>([])
@@ -262,6 +266,8 @@ export function ApartadosPage(): React.JSX.Element {
           : `Apartado ${actualizado.id} liberado.`
       )
       setVista('lista')
+      // Al atender, el cliente ya llegó: se abre Configurar sesión con su consola.
+      if (estado === 'Atendido') onIniciarSesion?.(actualizado.claveConsola)
     } catch (e) {
       setError(mensajeError(e, 'No se pudo actualizar el apartado.'))
       void cargar()
@@ -598,4 +604,4 @@ export function ApartadosPage(): React.JSX.Element {
       </div>
     </>
   )
-}
+}

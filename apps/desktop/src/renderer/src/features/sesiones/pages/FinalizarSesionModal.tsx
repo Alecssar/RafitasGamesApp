@@ -39,7 +39,9 @@ export function FinalizarSesionModal({
         <h2 id="titulo-finalizar" className="text-2xl font-bold">
           Finalizar sesión
         </h2>
-        <p className="text-xs text-muted-foreground">Cierre de una sesión de tiempo abierto</p>
+        <p className="text-xs text-muted-foreground">
+          {total > 0 ? 'Cierre con cobro pendiente' : 'La sesión ya está pagada: solo se libera la consola'}
+        </p>
         <hr className="my-3 border-border" />
 
         <div className="grid gap-4 md:grid-cols-[2.2fr_1fr]">
@@ -59,7 +61,7 @@ export function FinalizarSesionModal({
             <p className="text-xs text-muted-foreground">Monto final del servicio</p>
             <p className="my-3 text-4xl font-extrabold">${total.toFixed(2)}</p>
             <DemoButton className="mt-auto" onClick={onCobrar}>
-              Cobrar y finalizar
+              {total > 0 ? 'Cobrar y finalizar' : 'Finalizar (ya pagada)'}
             </DemoButton>
           </div>
         </div>

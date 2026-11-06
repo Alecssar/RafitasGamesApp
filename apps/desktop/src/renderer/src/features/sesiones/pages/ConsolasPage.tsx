@@ -1,35 +1,45 @@
+import { useCallback, useEffect, useState } from 'react'
 import { DemoButton, PageHeader, Panel, StatCard, StatusBadge } from '@/components/ui/desktop-ui'
 import { Button } from '@/components/ui/button'
-import { useState } from 'react'
 import { cn } from '@/lib/utils'
+import { esCancelacion, horaLocal, mensajeError, pedir } from '@/lib/api'
 import { ConfigurarSesionPage } from './ConfigurarSesionPage'
 import { ResumenSesionPage } from './ResumenSesionPage'
 import { SesionActivaPage } from './SesionActivaPage'
-import { RegistrarPagoPage, type ModoPago } from './RegistrarPagoPage'
+import { PagoSesionPage } from './PagoSesionPage'
+import {
+  nombreConsola,
+  obtenerConsolas,
+  obtenerMonitoreo,
+  obtenerSesionActiva,
+  reloj,
+  type CierreDto,
+  type ConsolaDto,
+  type CotizacionDto
+} from '../services/sesionesApi'
 
-type Vista = 'principal' | 'configurar' | 'resumen' | 'activa' | 'tipoPago' | 'pago'
+/** Desde Apartados o Desveladas se puede abrir directo la configuración de una consola. */
+export type InicioSesion = { claveConsola: number; claveDesvelada?: number }
 
-const states = [
-  'Disponible',
-  'En uso',
-  'Pausada',
-  'Apartada',
-  'Disponible',
-  'En uso',
-  'Disponible',
-  'En uso',
-  'Apartada',
-  'Disponible',
-  'En uso',
-  'Disponible',
-  'En uso'
-] as const
-const tones = {
-  Disponible: 'green',
-  'En uso': 'red',
-  Pausada: 'amber',
-  Apartada: 'orange'
-} as const
+type Vista =
+  | { tipo: 'principal' }
+  | { tipo: 'configurar'; claveConsola?: number; claveDesvelada?: number }
+  | { tipo: 'resumen'; cotizacion: CotizacionDto; consola: ConsolaDto; claveDesvelada?: number }
+  | { tipo: 'pagoPrevio'; cotizacion: CotizacionDto; consola: ConsolaDto }
+  | { tipo: 'pagoCierre'; claveSesion: number; consola: ConsolaDto; cierre: CierreDto }
+  | { tipo: 'activa'; claveSesion: number; consola: ConsolaDto }
+
+type Estado = 'Disponible' | 'En uso' | 'Pausada' | 'Apartada'
+
+type Tarjeta = {
+  consola: ConsolaDto
+  estado: Estado
+  claveSesion?: number
+  tiempo?: string
+  apartadoHora?: string
+}
+
+const tones = { Disponible: 'green', 'En uso': 'red', Pausada: 'amber', Apartada: 'orange' } as const
 const colors = {
   Disponible: 'text-emerald-500',
   'En uso': 'text-primary',
@@ -37,160 +47,202 @@ const colors = {
   Apartada: 'text-orange-500'
 }
 
-export function ConsolasPage(): React.JSX.Element {
-  const [selected, setSelected] = useState<string | null>(null)
-  const [vista, setVista] = useState<Vista>('principal')
-  const [modoPago, setModoPago] = useState<ModoPago>('completo')
-  const [pagado, setPagado] = useState(0)
+const esHoy = (iso: string): boolean => new Date(iso).toDateString() === new Date().toDateString()
 
-  // Si ya hay anticipo, el modo siempre es "restante"
-   const modoReal: ModoPago = pagado > 0 ? 'restante' : modoPago
+export function ConsolasPage({
+  inicio,
+  onInicioUsado
+}: {
+  inicio?: InicioSesion | null
+  onInicioUsado?: () => void
+}): React.JSX.Element {
+  const [vista, setVista] = useState<Vista>(() =>
+    inicio ? { tipo: 'configurar', ...inicio } : { tipo: 'principal' }
+  )
+  const [tarjetas, setTarjetas] = useState<Tarjeta[]>([])
+  const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState('')
 
+  useEffect(() => {
+    if (inicio) onInicioUsado?.()
+  }, [inicio, onInicioUsado])
 
-  if (vista === 'configurar')
+  // Estado real de las 13 consolas + tiempo de las sesiones activas + apartados de hoy
+  const cargar = useCallback(async (signal?: AbortSignal): Promise<void> => {
+    setCargando(true)
+    setError('')
+    try {
+      const [consolas, apartados] = await Promise.all([
+        obtenerConsolas(signal),
+        pedir<{ claveConsola: number; estado: string; fechaHoraReservada: string }[]>('/api/apartados', {
+          signal
+        }).catch(() => [])
+      ])
+      const lista = await Promise.all(
+        [...consolas]
+          .sort((a, b) => a.numeroConsola - b.numeroConsola)
+          .map(async (consola): Promise<Tarjeta> => {
+            if (consola.estadoConsola === 'Ocupada' || consola.estadoConsola === 'Pausada') {
+              try {
+                const sesion = await obtenerSesionActiva(consola.claveConsola, signal)
+                if (sesion) {
+                  const m = await obtenerMonitoreo(sesion.claveSesionJuego, signal)
+                  const seg = m.tiempoRestanteSegundos ?? m.tiempoEfectivoSegundos
+                  return {
+                    consola,
+                    estado: consola.estadoConsola === 'Pausada' ? 'Pausada' : 'En uso',
+                    claveSesion: sesion.claveSesionJuego,
+                    tiempo: reloj(seg)
+                  }
+                }
+              } catch (e) {
+                if (esCancelacion(e)) throw e
+              }
+              return { consola, estado: consola.estadoConsola === 'Pausada' ? 'Pausada' : 'En uso' }
+            }
+            const apartado = apartados
+              .filter((a) => a.claveConsola === consola.claveConsola && a.estado === 'Vigente' && esHoy(a.fechaHoraReservada))
+              .sort((a, b) => a.fechaHoraReservada.localeCompare(b.fechaHoraReservada))[0]
+            if (apartado) return { consola, estado: 'Apartada', apartadoHora: horaLocal(apartado.fechaHoraReservada) }
+            return { consola, estado: 'Disponible' }
+          })
+      )
+      setTarjetas(lista)
+    } catch (e) {
+      if (esCancelacion(e)) return
+      setError(mensajeError(e, 'No se pudieron cargar las consolas.'))
+    } finally {
+      if (!signal?.aborted) setCargando(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (vista.tipo !== 'principal') return
+    const control = new AbortController()
+    void cargar(control.signal)
+    return () => control.abort()
+  }, [vista.tipo, cargar])
+
+  const alPrincipal = (): void => setVista({ tipo: 'principal' })
+
+  if (vista.tipo === 'configurar')
     return (
       <ConfigurarSesionPage
-        onVolver={() => setVista('principal')}
-        onContinuar={() => setVista('resumen')}
-        onRegistrarPago={() => setVista(pagado > 0 ? 'pago' : 'tipoPago')}
-
+        claveConsolaInicial={vista.claveConsola}
+        claveDesvelada={vista.claveDesvelada}
+        onVolver={alPrincipal}
+        onContinuar={(cotizacion, consola) =>
+          setVista({ tipo: 'resumen', cotizacion, consola, claveDesvelada: vista.claveDesvelada })
+        }
       />
     )
 
-  if (vista === 'resumen')
+  if (vista.tipo === 'resumen')
     return (
       <ResumenSesionPage
-        onEditar={() => setVista('configurar')}
-        onConfirmar={() => setVista('activa')}
-        onVolver={()=>setVista('principal')}
+        cotizacion={vista.cotizacion}
+        consola={vista.consola}
+        claveDesvelada={vista.claveDesvelada}
+        onEditar={() =>
+          setVista({ tipo: 'configurar', claveConsola: vista.consola.claveConsola, claveDesvelada: vista.claveDesvelada })
+        }
+        onPagar={() => setVista({ tipo: 'pagoPrevio', cotizacion: vista.cotizacion, consola: vista.consola })}
+        onIniciada={(claveSesion) => setVista({ tipo: 'activa', claveSesion, consola: vista.consola })}
+        onVolver={alPrincipal}
       />
     )
 
-  if (vista === 'activa')
-  return (
-    <SesionActivaPage
-      onFinalizar={() => {
-        setPagado(0)
-        setVista('principal')
-      }}
-      onVolver={() => setVista('principal')}
-    />
-  )
-  
-  if (vista === 'pago')
-  return (
-    <RegistrarPagoPage
-      modo={modoReal}
-      total={480}
-      pagado={pagado}
-      textoCancelar="Cancelar · volver a configuración"
-      onCancelar={() => setVista('configurar')}
-      onRegistrar={({ monto }) => {
-        if (modoReal === 'anticipo') setPagado(monto)
-        setVista('resumen')
-      }}
-    />
-  )
+  if (vista.tipo === 'pagoPrevio')
+    return (
+      <PagoSesionPage
+        modo={{ tipo: 'previo', cotizacion: vista.cotizacion }}
+        consola={vista.consola}
+        onCancelar={() =>
+          setVista({ tipo: 'resumen', cotizacion: vista.cotizacion, consola: vista.consola })
+        }
+        onListo={(claveSesion) =>
+          claveSesion ? setVista({ tipo: 'activa', claveSesion, consola: vista.consola }) : alPrincipal()
+        }
+      />
+    )
 
+  if (vista.tipo === 'pagoCierre')
+    return (
+      <PagoSesionPage
+        modo={{ tipo: 'cierre', claveSesion: vista.claveSesion, cierre: vista.cierre }}
+        consola={vista.consola}
+        onCancelar={() => setVista({ tipo: 'activa', claveSesion: vista.claveSesion, consola: vista.consola })}
+        onListo={alPrincipal}
+      />
+    )
 
-  if (vista === 'tipoPago')
-  return (
-    <>
-      <PageHeader title="Registrar pago" subtitle="Elige cómo se va a cobrar la sesión" />
-      <Panel className="max-w-xl space-y-4 p-5">
-        <DemoButton
-          onClick={() => {
-            setModoPago('completo')
-            setVista('pago')
-          }}
-        >
-          Pago completo
-        </DemoButton>
-        <DemoButton
-          secondary
-          onClick={() => {
-            setModoPago('anticipo')
-            setVista('pago')
-          }}
-        >
-          Pago con anticipo inicial
-        </DemoButton>
-        <DemoButton secondary onClick={() => setVista('configurar')}>
-          Cancelar
-        </DemoButton>
-      </Panel>
-    </>
-  )
-  
+  if (vista.tipo === 'activa')
+    return (
+      <SesionActivaPage
+        claveSesion={vista.claveSesion}
+        consola={vista.consola}
+        onCobrarCierre={(cierre, consola) =>
+          setVista({ tipo: 'pagoCierre', claveSesion: vista.claveSesion, consola, cierre })
+        }
+        onFinalizada={alPrincipal}
+        onVolver={alPrincipal}
+      />
+    )
+
+  const contar = (e: Estado): string => String(tarjetas.filter((t) => t.estado === e).length)
 
   return (
     <>
-      <PageHeader title="Consolas" subtitle="Estado operativo de las 13 consolas" />
+      <PageHeader title="Consolas" subtitle={`Estado operativo de las ${tarjetas.length || 13} consolas`} />
       <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard label="Disponibles" value="5" note="Nueva sesión" tone="green" />
-        <StatCard label="En uso" value="5" note="En ejecución" tone="red" />
-        <StatCard label="Apartadas" value="2" note="Reservas vigentes" tone="orange" />
-        <StatCard label="Pausadas" value="1" note="Reloj detenido" tone="amber" />
+        <StatCard label="Disponibles" value={contar('Disponible')} note="Nueva sesión" tone="green" />
+        <StatCard label="En uso" value={contar('En uso')} note="En ejecución" tone="red" />
+        <StatCard label="Apartadas" value={contar('Apartada')} note="Reservas vigentes" tone="orange" />
+        <StatCard label="Pausadas" value={contar('Pausada')} note="Reloj detenido" tone="amber" />
       </div>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {states.map((status, index) => {
-          const name = 'Consola ' + String(index + 1).padStart(2, '0')
-          return (
-            <Panel key={name} className="flex min-h-38 flex-col p-3 xl:p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold">{name}</h2>
-                <StatusBadge tone={tones[status]}>{status}</StatusBadge>
-              </div>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Series {index >= 4 && index <= 7 ? 'S' : 'X'}
-              </p>
-              <p className="mt-2 min-h-7 text-2xl font-bold">
-                {status === 'En uso' ? (
-                  '01:24:18'
-                ) : status === 'Apartada' ? (
-                  '18:30'
-                ) : index === 4 ? (
-                  <span className="text-base font-normal text-muted-foreground">
-                    Lista para iniciar
-                  </span>
-                ) : (
-                  ''
-                )}
-              </p>
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  if (status === 'Disponible') setVista('configurar')
-                  else if (status === 'En uso' || status === 'Pausada') setVista('activa')
-                  else setSelected(name)
-                }}
-                className={cn('mt-auto h-7 self-end px-0 text-xs', colors[status])}
-              >
-                {status === 'Disponible'
-                  ? 'Nueva sesión'
-                  : status === 'Apartada'
-                    ? 'Detalle de apartado'
-                    : 'Detalle activo'}{' '}
-                →
-              </Button>
-            </Panel>
-          )
-        })}
-      </div>
-      {selected && (
-        <p role="status" className="mt-4 text-sm text-muted-foreground">
-          {selected} seleccionada · Vista de demostración, sin operación real.
-        </p>
-      )}
-      <div className="mt-7 flex gap-8">
-        <DemoButton secondary>Actualizar lista</DemoButton>
-        <DemoButton onClick={() => setVista('configurar')}>
-          Iniciar o configurar una sesión
-        </DemoButton>
-      </div>
-    
-    </>
 
-  
+      {error && (
+        <div className="mb-4 flex items-center gap-4">
+          <p className="text-sm text-red-500">{error}</p>
+          <DemoButton secondary className="w-40" onClick={() => void cargar()}>
+            Reintentar
+          </DemoButton>
+        </div>
+      )}
+      {cargando && tarjetas.length === 0 && <p className="mb-4 text-sm text-muted-foreground">Cargando consolas…</p>}
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {tarjetas.map(({ consola, estado, claveSesion, tiempo, apartadoHora }) => (
+          <Panel key={consola.claveConsola} className="flex min-h-38 flex-col p-3 xl:p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold">{nombreConsola(consola.numeroConsola)}</h2>
+              <StatusBadge tone={tones[estado]}>{estado}</StatusBadge>
+            </div>
+            <p className="mt-2 text-sm text-muted-foreground">{consola.tipoConsola}</p>
+            <p className="mt-2 min-h-7 text-2xl font-bold">
+              {estado === 'Apartada' ? apartadoHora : (tiempo ?? '')}
+            </p>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                if (claveSesion) setVista({ tipo: 'activa', claveSesion, consola })
+                else if (estado === 'Disponible' || estado === 'Apartada')
+                  setVista({ tipo: 'configurar', claveConsola: consola.claveConsola })
+              }}
+              className={cn('mt-auto h-7 self-end px-0 text-xs', colors[estado])}
+            >
+              {estado === 'Disponible' || estado === 'Apartada' ? 'Nueva sesión' : 'Detalle activo'} →
+            </Button>
+          </Panel>
+        ))}
+      </div>
+
+      <div className="mt-7 flex gap-8">
+        <DemoButton secondary onClick={() => void cargar()}>
+          Actualizar lista
+        </DemoButton>
+        <DemoButton onClick={() => setVista({ tipo: 'configurar' })}>Iniciar o configurar una sesión</DemoButton>
+      </div>
+    </>
   )
 }

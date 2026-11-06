@@ -1,39 +1,21 @@
-import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, Minus, Plus } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ChevronDown, Minus, Plus } from 'lucide-react'
 import { DemoButton, PageHeader, Panel } from '@/components/ui/desktop-ui'
 import { cn } from '@/lib/utils'
+import { esCancelacion, mensajeError } from '@/lib/api'
+import {
+  cotizarSesion,
+  dinero,
+  nombreConsola,
+  obtenerConsolas,
+  obtenerOpciones,
+  type ConsolaDto,
+  type CotizacionDto,
+  type Modalidad,
+  type OpcionSesionDto
+} from '../services/sesionesApi'
 
-type Modalidad = 'fijo' | 'promocion' | 'abierto'
-type Serie = 'S' | 'X'
-type Promocion = { id: string; horas: number; precio: number }
-
-export type DatosSesion = {
-  consola: string
-  serie: Serie
-  modalidad: Modalidad
-  promocion: { horas: number; precio: number } | null
-  controles: number
-  extras: number
-}
-
-// Datos de ejemplo. Con backend vendrían del sistema.
-const CONSOLAS: { nombre: string; serie: Serie }[] = [
-  { nombre: 'Consola 01', serie: 'X' },
-  { nombre: 'Consola 02', serie: 'S' },
-  { nombre: 'Consola 03', serie: 'S' },
-  { nombre: 'Consola 05', serie: 'X' },
-  { nombre: 'Consola 06', serie: 'S' }
-]
-const PROMOCIONES: Record<Serie, Promocion[]> = {
-  S: [
-    { id: '3h', horas: 3, precio: 40 },
-    { id: '5h', horas: 5, precio: 60 }
-  ],
-  X: []
-}
-const TARIFA_HORA: Record<Serie, number> = { S: 16, X: 19 }
 const CONTROLES_INCLUIDOS = 2
-const COSTO_CONTROL_EXTRA = 5
 const MAX_CONTROLES = 5
 
 const campo = 'flex h-12 w-full items-center rounded-xl bg-secondary px-4 text-sm'
@@ -54,104 +36,123 @@ function Pill({ children }: { children: React.ReactNode }): React.JSX.Element {
 }
 
 export function ConfigurarSesionPage({
+  claveConsolaInicial,
+  claveDesvelada,
   onVolver,
-  onContinuar,
-  onRegistrarPago
+  onContinuar
 }: {
+  claveConsolaInicial?: number
+  claveDesvelada?: number
   onVolver: () => void
-  onContinuar?: (datos: DatosSesion) => void
-  onRegistrarPago?: () => void
+  onContinuar: (cotizacion: CotizacionDto, consola: ConsolaDto) => void
 }): React.JSX.Element {
-  const [consolaNombre, setConsolaNombre] = useState('Consola 03')
-  const [modalidad, setModalidad] = useState<Modalidad>('fijo')
-  const [promoId, setPromoId] = useState('3h')
-  const [menuPromo, setMenuPromo] = useState(false)
-  const [controles, setControles] = useState(2)
-  const menuRef = useRef<HTMLDivElement>(null)
+  const [consolas, setConsolas] = useState<ConsolaDto[]>([])
+  const [clave, setClave] = useState<number | null>(claveConsolaInicial ?? null)
+  const [opciones, setOpciones] = useState<OpcionSesionDto[]>([])
+  // La desvelada ya está pagada: su sesión es de tiempo abierto y cierra en $0.
+  const [modalidad, setModalidad] = useState<Modalidad>(claveDesvelada ? 'Abierto' : 'Fijo')
+  const [indice, setIndice] = useState(0)
+  const [controles, setControles] = useState(CONTROLES_INCLUIDOS)
+  const [error, setError] = useState('')
+  const [cotizando, setCotizando] = useState(false)
 
-  const consola = CONSOLAS.find((c) => c.nombre === consolaNombre) ?? CONSOLAS[0]
-  const promos = PROMOCIONES[consola.serie]
-  const hayPromos = promos.length > 0
-  const promo = promos.find((p) => p.id === promoId) ?? promos[0]
-
-  const extras = Math.max(0, controles - CONTROLES_INCLUIDOS)
-  const pagoPrevio = modalidad !== 'abierto'
-  const usaPromo = modalidad === 'promocion' && !!promo
-
-  const tarifa = usaPromo ? `$${promo.precio}` : `$${TARIFA_HORA[consola.serie]} por hora`
-  const duracion = usaPromo ? `${promo.horas} horas` : modalidad === 'abierto' ? 'Sin límite' : '3 horas'
-
-  // Cierra el menú al hacer clic fuera o con Escape
+  // Consolas disponibles (y la que venga preseleccionada desde Apartados/Desveladas)
   useEffect(() => {
-    if (!menuPromo) return
-    const alClicFuera = (e: MouseEvent): void => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuPromo(false)
-    }
-    const alTeclear = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setMenuPromo(false)
-    }
-    document.addEventListener('mousedown', alClicFuera)
-    document.addEventListener('keydown', alTeclear)
-    return () => {
-      document.removeEventListener('mousedown', alClicFuera)
-      document.removeEventListener('keydown', alTeclear)
-    }
-  }, [menuPromo])
+    const control = new AbortController()
+    obtenerConsolas(control.signal)
+      .then((lista) => {
+        const libres = lista
+          .filter((c) => c.estadoConsola === 'Disponible' || c.claveConsola === claveConsolaInicial)
+          .sort((a, b) => a.numeroConsola - b.numeroConsola)
+        setConsolas(libres)
+        setClave((actual) => actual ?? libres[0]?.claveConsola ?? null)
+      })
+      .catch((e) => {
+        if (!esCancelacion(e)) setError(mensajeError(e, 'No se pudieron cargar las consolas.'))
+      })
+    return () => control.abort()
+  }, [claveConsolaInicial])
 
-  const cambiarConsola = (nombre: string): void => {
-    setConsolaNombre(nombre)
-    const nueva = CONSOLAS.find((c) => c.nombre === nombre)
-    // Si la nueva consola no tiene promociones, se sale de ese modo
-    if (nueva && PROMOCIONES[nueva.serie].length === 0) {
-      if (modalidad === 'promocion') setModalidad('fijo')
-      setMenuPromo(false)
-    }
+  // Opciones vigentes (duraciones, promociones y tarifa por hora) de la consola elegida
+  useEffect(() => {
+    if (clave === null) return
+    const control = new AbortController()
+    setOpciones([])
+    obtenerOpciones(clave, control.signal)
+      .then(setOpciones)
+      .catch((e) => {
+        if (!esCancelacion(e)) setError(mensajeError(e, 'No se pudieron cargar las tarifas.'))
+      })
+    return () => control.abort()
+  }, [clave])
+
+  const consola = consolas.find((c) => c.claveConsola === clave) ?? null
+  const deModalidad = useMemo(() => opciones.filter((o) => o.modalidad === modalidad), [opciones, modalidad])
+  const hayPromos = opciones.some((o) => o.modalidad === 'Promoción')
+  const opcion = deModalidad[indice] ?? deModalidad[0]
+  const extras = Math.max(0, controles - CONTROLES_INCLUIDOS)
+  const pagoPrevio = modalidad !== 'Abierto' && !claveDesvelada
+
+  const tarifa = !opcion
+    ? '—'
+    : modalidad === 'Abierto'
+      ? `${dinero(opcion.precioHora ?? 0)} por hora`
+      : dinero(opcion.precioBase ?? 0)
+  const duracion =
+    modalidad === 'Abierto' ? 'Sin límite' : opcion?.duracionMinutos ? `${opcion.duracionMinutos / 60} horas` : '—'
+
+  const elegirModalidad = (m: Modalidad): void => {
+    setModalidad(m)
+    setIndice(0)
+    setError('')
   }
 
-  const alPulsarPromocion = (): void => {
-    if (modalidad !== 'promocion') {
-      setModalidad('promocion')
-      setMenuPromo(true)
-    } else {
-      setMenuPromo(!menuPromo)
+  const continuar = async (): Promise<void> => {
+    if (cotizando) return
+    if (!consola || !opcion) return setError('Selecciona consola y una opción vigente.')
+    setCotizando(true)
+    setError('')
+    try {
+      const cotizacion = await cotizarSesion({
+        claveConsola: consola.claveConsola,
+        modalidad,
+        cantidadControles: controles,
+        duracionMinutos: modalidad === 'Fijo' ? opcion.duracionMinutos : null,
+        clavePromocion: modalidad === 'Promoción' ? opcion.clavePromocion : null
+      })
+      onContinuar(cotizacion, consola)
+    } catch (e) {
+      setError(mensajeError(e, 'No se pudo calcular la sesión.'))
+    } finally {
+      setCotizando(false)
     }
-  }
-
-  const elegirPromocion = (id: string): void => {
-    setPromoId(id)
-    setModalidad('promocion')
-    setMenuPromo(false)
-  }
-
-  const continuar = (): void => {
-    onContinuar?.({
-      consola: consola.nombre,
-      serie: consola.serie,
-      modalidad,
-      promocion: usaPromo ? { horas: promo.horas, precio: promo.precio } : null,
-      controles,
-      extras
-    })
   }
 
   return (
     <>
-      <PageHeader title="Iniciar sesión / Configurar sesión" subtitle="Datos previos" />
+      <PageHeader
+        title="Iniciar sesión / Configurar sesión"
+        subtitle={claveDesvelada ? `Sesión de la desvelada #${claveDesvelada} · ya pagada` : 'Datos previos'}
+      />
 
       <div className="grid gap-6 xl:grid-cols-[1.7fr_1fr]">
-        {/* Formulario */}
         <Panel className="space-y-5 p-5">
           <div>
             <p className={etiqueta}>Consola</p>
             <div className="relative">
               <select
-                value={consola.nombre}
-                onChange={(e) => cambiarConsola(e.target.value)}
+                value={clave ?? ''}
+                disabled={!!claveDesvelada}
+                onChange={(e) => {
+                  setClave(Number(e.target.value))
+                  setIndice(0)
+                }}
                 className={cn(campo, 'appearance-none outline-none [color-scheme:dark]')}
               >
-                {CONSOLAS.map((c) => (
-                  <option key={c.nombre} value={c.nombre}>
-                    {c.nombre} · Series {c.serie}
+                {consolas.length === 0 && <option value="">Sin consolas disponibles</option>}
+                {consolas.map((c) => (
+                  <option key={c.claveConsola} value={c.claveConsola}>
+                    {nombreConsola(c.numeroConsola)} · {c.tipoConsola}
                   </option>
                 ))}
               </select>
@@ -164,78 +165,54 @@ export function ConfigurarSesionPage({
             <div className="grid grid-cols-3 gap-3">
               <button
                 type="button"
-                onClick={() => {
-                  setModalidad('fijo')
-                  setMenuPromo(false)
-                }}
-                className={claseModalidad(modalidad === 'fijo')}
+                disabled={!!claveDesvelada}
+                onClick={() => elegirModalidad('Fijo')}
+                className={claseModalidad(modalidad === 'Fijo')}
               >
                 Tiempo fijo / normal
               </button>
-
-              <div ref={menuRef} className="relative">
-                <button
-                  type="button"
-                  disabled={!hayPromos}
-                  title={hayPromos ? undefined : 'Sin promociones vigentes para esta consola'}
-                  aria-haspopup="listbox"
-                  aria-expanded={menuPromo}
-                  onClick={alPulsarPromocion}
-                  className={claseModalidad(modalidad === 'promocion')}
-                >
-                  Promoción
-                  <ChevronDown
-                    className={cn('size-4 transition-transform', menuPromo && 'rotate-180')}
-                  />
-                </button>
-
-                {menuPromo && hayPromos && (
-                  <ul
-                    role="listbox"
-                    className="absolute top-full right-0 left-0 z-20 mt-2 overflow-hidden rounded-xl border border-border bg-card p-1 shadow-lg"
-                  >
-                    {promos.map((p) => {
-                      const elegida = p.id === promo?.id
-                      return (
-                        <li key={p.id} role="option" aria-selected={elegida}>
-                          <button
-                            type="button"
-                            onClick={() => elegirPromocion(p.id)}
-                            className={cn(
-                              'flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm hover:bg-secondary',
-                              elegida && 'bg-secondary'
-                            )}
-                          >
-                            <span>{p.horas} horas</span>
-                            <span className="flex items-center gap-2 font-semibold">
-                              ${p.precio}
-                              {elegida && <Check className="size-4 text-primary" />}
-                            </span>
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                )}
-              </div>
-
               <button
                 type="button"
-                onClick={() => {
-                  setModalidad('abierto')
-                  setMenuPromo(false)
-                }}
-                className={claseModalidad(modalidad === 'abierto')}
+                disabled={!hayPromos || !!claveDesvelada}
+                title={hayPromos ? undefined : 'Sin promociones vigentes para esta consola'}
+                onClick={() => elegirModalidad('Promoción')}
+                className={claseModalidad(modalidad === 'Promoción')}
+              >
+                Promoción
+              </button>
+              <button
+                type="button"
+                onClick={() => elegirModalidad('Abierto')}
+                className={claseModalidad(modalidad === 'Abierto')}
               >
                 Tiempo abierto
               </button>
             </div>
-            {!hayPromos && (
-              <p className="mt-2 text-[11px] text-amber-500">
-                Las promociones actuales aplican solo a consolas Series S.
-              </p>
+            {!hayPromos && opciones.length > 0 && !claveDesvelada && (
+              <p className="mt-2 text-[11px] text-amber-500">Esta consola no tiene promociones vigentes.</p>
             )}
           </div>
+
+          {modalidad !== 'Abierto' && (
+            <div>
+              <p className={etiqueta}>{modalidad === 'Fijo' ? 'Duración' : 'Promoción'}</p>
+              <div className="relative">
+                <select
+                  value={indice}
+                  onChange={(e) => setIndice(Number(e.target.value))}
+                  className={cn(campo, 'appearance-none outline-none [color-scheme:dark]')}
+                >
+                  {deModalidad.length === 0 && <option value={0}>Sin opciones vigentes</option>}
+                  {deModalidad.map((o, i) => (
+                    <option key={`${o.etiqueta}-${i}`} value={i}>
+                      {o.etiqueta} · {dinero(o.precioBase ?? 0)}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-muted-foreground" />
+              </div>
+            </div>
+          )}
 
           <div>
             <p className={etiqueta}>Tarifa aplicada</p>
@@ -267,7 +244,7 @@ export function ConfigurarSesionPage({
                 </div>
               </div>
               <p className="mt-1 text-[11px] text-amber-500">
-                Hasta {CONTROLES_INCLUIDOS} incluidos · ${COSTO_CONTROL_EXTRA} por control extra
+                Hasta {CONTROLES_INCLUIDOS} incluidos · los extra se cobran al finalizar
               </p>
             </div>
             <div>
@@ -278,23 +255,23 @@ export function ConfigurarSesionPage({
 
           <div>
             <p className={etiqueta}>Condición</p>
-            <div className={campo}>{pagoPrevio ? 'Pago previo requerido' : 'Pago al terminar'}</div>
+            <div className={campo}>
+              {claveDesvelada ? 'Pagada con la desvelada' : pagoPrevio ? 'Pago previo requerido' : 'Pago al terminar'}
+            </div>
           </div>
         </Panel>
 
-        {/* Columna derecha */}
         <div className="space-y-6">
           <Panel className="space-y-3 p-5">
             <span className="inline-block rounded-lg border border-emerald-500/60 bg-emerald-500/10 px-3 py-1 text-xs text-emerald-500">
-              Disponible
+              {consola ? 'Disponible' : 'Sin consola'}
             </span>
             <h2 className="text-lg font-bold">Todo listo para continuar</h2>
             <p className="text-sm text-muted-foreground">
-              La sesión aún no inicia. El pago se registra antes del inicio.
+              {pagoPrevio
+                ? 'La sesión aún no inicia. El pago se registra antes del inicio.'
+                : 'La sesión inicia al confirmar en el resumen.'}
             </p>
-            <DemoButton className="w-fit" onClick={onRegistrarPago}>
-              Registrar pago
-            </DemoButton>
           </Panel>
 
           <Panel className="space-y-4 p-5">
@@ -302,7 +279,7 @@ export function ConfigurarSesionPage({
             {[
               ['Cargo base', tarifa],
               ['Controles extra', String(extras)],
-              ['Cobro', pagoPrevio ? 'Previo si fijo/Promoción' : 'Al terminar']
+              ['Cobro', claveDesvelada ? 'Ya pagado' : pagoPrevio ? 'Previo (fijo / promoción)' : 'Al terminar']
             ].map(([titulo, valor]) => (
               <div key={titulo} className="flex items-center justify-between gap-3 text-sm">
                 <span className="text-muted-foreground">{titulo}</span>
@@ -313,9 +290,10 @@ export function ConfigurarSesionPage({
         </div>
       </div>
 
+      {error && <p className="mt-4 text-sm text-red-500">{error}</p>}
       <div className="mt-6 flex flex-wrap gap-4">
-        <DemoButton className="w-fit" onClick={continuar}>
-          Continuar al resumen
+        <DemoButton className="w-fit" onClick={() => void continuar()}>
+          {cotizando ? 'Calculando…' : 'Continuar al resumen'}
         </DemoButton>
         <DemoButton secondary className="w-fit" onClick={onVolver}>
           Cancelar configuración

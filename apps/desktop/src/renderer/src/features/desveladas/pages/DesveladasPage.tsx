@@ -1,167 +1,209 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DemoButton, PageHeader, Panel, StatCard } from '@/components/ui/desktop-ui'
 import { cn } from '@/lib/utils'
+import { esCancelacion, mensajeError } from '@/lib/api'
 import { NuevaDesveladaPage } from './NuevaDesveladaPage'
 import { DetalleDesveladaPage } from './DetalleDesveladaPage'
 import { RegistrarPagoPage } from '../../sesiones/pages/RegistrarPagoPage'
+import { nombreConsola } from '../../sesiones/services/sesionesApi'
+import {
+  folioDesvelada,
+  obtenerDesvelada,
+  obtenerDesveladas,
+  pagarDesvelada,
+  type DesveladaDetalleDto,
+  type DesveladaResumenDto
+} from '../services/desveladasApi'
 
-type Vista = 'principal' | 'nueva' | 'pago' | 'detalle' | 'pagoRestante'
+type Vista = 'principal' | 'nueva' | 'detalle' | 'pago'
 
-type Desvelada = {
-  id: string
-  folio: string
-  detalle: string
-  descripcion: string
-  total: number
-  anticipo: number
-  pagado: number
-  pendiente: boolean
-}
+const fechaCorta = (iso: string): string =>
+  new Date(iso).toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-// Datos de ejemplo. Con backend vendrían del sistema.
-const DESVELADAS_EJEMPLO: Desvelada[] = [
-  {
-    id: 'DES - 001',
-    folio: 'DV-001',
-    detalle: '2 Consolas - 6 Personas - Fecha - Anticipo',
-    descripcion: '6 personas · 2 consolas',
-    total: 720,
-    anticipo: 216,
-    pagado: 216,
-    pendiente: false
-  },
-  {
-    id: 'DES - 002',
-    folio: 'DV-002',
-    detalle: '1 Consola - 4 Personas - Fecha - Saldo',
-    descripcion: '4 personas · Xbox Series X',
-    total: 600,
-    anticipo: 180,
-    pagado: 180,
-    pendiente: true
-  },
-  {
-    id: 'DES - 003',
-    folio: 'DV-003',
-    detalle: '1 Consola - 2 Personas - Fecha',
-    descripcion: '2 personas · Xbox Series S',
-    total: 240,
-    anticipo: 72,
-    pagado: 72,
-    pendiente: false
-  }
-]
-
-export function DesveladasPage(): React.JSX.Element {
+export function DesveladasPage({
+  onIniciarSesion
+}: {
+  onIniciarSesion?: (datos: { claveConsola: number; claveDesvelada: number }) => void
+} = {}): React.JSX.Element {
   const [vista, setVista] = useState<Vista>('principal')
-  const [totalNueva, setTotalNueva] = useState(0)
-  const [lista, setLista] = useState(DESVELADAS_EJEMPLO)
-  const [seleccionId, setSeleccionId] = useState<string | null>(null)
+  const [lista, setLista] = useState<DesveladaResumenDto[]>([])
+  const [seleccionId, setSeleccionId] = useState<number | null>(null)
+  const [detalle, setDetalle] = useState<DesveladaDetalleDto | null>(null)
+  const [error, setError] = useState('')
+  const [aviso, setAviso] = useState('')
 
-  const seleccion = lista.find((d) => d.id === seleccionId) ?? null
+  const cargar = useCallback(async (signal?: AbortSignal): Promise<void> => {
+    try {
+      const datos = await obtenerDesveladas(signal)
+      setLista([...datos].sort((a, b) => b.fechaHoraProgramada.localeCompare(a.fechaHoraProgramada)))
+      setError('')
+    } catch (e) {
+      if (!esCancelacion(e)) setError(mensajeError(e, 'No se pudieron cargar las desveladas.'))
+    }
+  }, [])
+
+  useEffect(() => {
+    if (vista !== 'principal') return
+    const control = new AbortController()
+    void cargar(control.signal)
+    return () => control.abort()
+  }, [vista, cargar])
+
+  const abrirDetalle = async (clave: number, siguiente: Vista = 'detalle'): Promise<void> => {
+    try {
+      const d = await obtenerDesvelada(clave)
+      if (!d) return setError('La desvelada ya no existe.')
+      setSeleccionId(clave)
+      setDetalle(d)
+      setVista(siguiente)
+    } catch (e) {
+      setError(mensajeError(e, 'No se pudo abrir la desvelada.'))
+    }
+  }
 
   if (vista === 'nueva')
     return (
       <NuevaDesveladaPage
         onCancelar={() => setVista('principal')}
-        onContinuar={({ total }) => {
-          setTotalNueva(total)
-          setVista('pago')
-        }}
+        onRegistrada={({ claveDesvelada }) => void abrirDetalle(claveDesvelada, 'pago')}
       />
     )
 
-  if (vista === 'pago')
+  if (vista === 'pago' && detalle)
     return (
-      <RegistrarPagoPage
-        modo="anticipo"
-        total={totalNueva}
-        textoCancelar="Cancelar · volver a desvelada"
-        onCancelar={() => setVista('nueva')}
-        onRegistrar={() => setVista('principal')}
-      />
+      <>
+        {error && <p className="mb-4 text-sm text-red-500">{error}</p>}
+        <RegistrarPagoPage
+          modo={detalle.pagado > 0 ? 'restante' : 'anticipo'}
+          total={detalle.total}
+          pagado={detalle.pagado}
+          textoCancelar="Cancelar · volver al detalle"
+          onCancelar={() => {
+            setError('')
+            setVista('detalle')
+          }}
+          onRegistrar={({ monto, metodo }) => {
+            void (async () => {
+              try {
+                const r = await pagarDesvelada(
+                  detalle.claveDesvelada,
+                  monto,
+                  metodo === 'transferencia' ? 'Transferencia' : 'Efectivo'
+                )
+                setAviso(`Pago registrado. Estado: ${r.estadoDesvelada} · saldo $${r.saldo.toFixed(2)}`)
+                await abrirDetalle(detalle.claveDesvelada)
+              } catch (e) {
+                setError(mensajeError(e, 'No se pudo registrar el pago.'))
+              }
+            })()
+          }}
+        />
+      </>
     )
 
-  if (vista === 'detalle' && seleccion)
+  if (vista === 'detalle' && detalle) {
+    const anticipo = Math.round(detalle.total * 0.3 * 100) / 100
+    const personas = detalle.consolas.reduce((s, c) => s + c.cantidadPersonas, 0)
     return (
-      <DetalleDesveladaPage
-        folio={seleccion.folio}
-        total={seleccion.total}
-        pagado={seleccion.pagado}
-        anticipo={seleccion.anticipo}
-        descripcion={seleccion.descripcion}
-        onSolicitarRestante={() => setVista('pagoRestante')}
-        onRegistrarOtro={() => setVista('pagoRestante')}
-        onVolver={() => setVista('principal')}
-      />
+      <>
+        {aviso && <p className="mb-4 text-sm text-emerald-500">{aviso}</p>}
+        <DetalleDesveladaPage
+          folio={`${folioDesvelada(detalle.claveDesvelada)} · ${detalle.nombreCliente}`}
+          total={detalle.total}
+          pagado={detalle.pagado}
+          anticipo={anticipo}
+          descripcion={`${personas} personas · ${detalle.consolas.length} consolas · ${detalle.estadoDesvelada}`}
+          onSolicitarRestante={() => setVista('pago')}
+          onRegistrarOtro={() => setVista('pago')}
+          onVolver={() => {
+            setAviso('')
+            setVista('principal')
+          }}
+        />
+        <Panel className="mt-6 space-y-3 p-5">
+          <h2 className="text-xs font-bold tracking-wide text-amber-500 uppercase">Iniciar sesión de la desvelada</h2>
+          {detalle.estadoDesvelada !== 'Confirmada' ? (
+            <p className="text-sm text-muted-foreground">
+              Se habilita cuando la desvelada esté confirmada (anticipo de 30 % cubierto).
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-3">
+              {detalle.consolas.map((c) => (
+                <DemoButton
+                  key={c.claveConsola}
+                  secondary
+                  className="w-fit"
+                  onClick={() => onIniciarSesion?.({ claveConsola: c.claveConsola, claveDesvelada: detalle.claveDesvelada })}
+                >
+                  {nombreConsola(c.numeroConsola)} · {c.cantidadPersonas} personas
+                </DemoButton>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </>
     )
+  }
 
-  if (vista === 'pagoRestante' && seleccion)
-    return (
-      <RegistrarPagoPage
-        modo="restante"
-        total={seleccion.total}
-        pagado={seleccion.pagado}
-        textoCancelar="Cancelar · volver al detalle"
-        onCancelar={() => setVista('detalle')}
-        onRegistrar={({ monto }) => {
-         setLista(
-         lista.map((d) => {
-         if (d.id !== seleccion.id) return d
-         const nuevoPagado = d.pagado + monto
-         return { ...d, pagado: nuevoPagado, pendiente: nuevoPagado < d.total }
-    })
-  )
-  setVista('detalle')
-}}
-      />
-    )
+  const seleccion = lista.find((d) => d.claveDesvelada === seleccionId) ?? null
 
   return (
     <>
       <PageHeader title="Desveladas" subtitle="Reservas nocturnas registradas" />
       <div className="mb-8 grid grid-cols-3 gap-5">
-        <StatCard label="TARIFA S" value="$120" note="Por persona" tone="green" />
-        <StatCard label="TARIFA X" value="$150" note="Por persona" tone="amber" />
+        <StatCard label="REGISTRADAS" value={String(lista.length)} note="Total" tone="green" />
+        <StatCard
+          label="PENDIENTES"
+          value={String(lista.filter((d) => d.saldo > 0).length)}
+          note="Con saldo"
+          tone="amber"
+        />
         <StatCard label="ANTICIPO" value="≥30 %" note="Para formalizar" tone="orange" />
       </div>
 
-      <h2 className="mb-5 text-xl font-bold">Próximas desveladas · Ejemplos</h2>
+      <h2 className="mb-5 text-xl font-bold">Próximas desveladas</h2>
+      {error && <p className="mb-4 text-sm text-red-500">{error}</p>}
       <Panel className="space-y-2 p-4">
         <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-2 px-1 pb-1 text-center text-xs font-semibold text-muted-foreground">
           <span className="text-left">Elemento/Folio</span>
           <span>Detalle registro</span>
           <span>Estado</span>
         </div>
-
+        {lista.length === 0 && (
+          <p className="py-4 text-center text-sm text-muted-foreground">Aún no hay desveladas registradas.</p>
+        )}
         {lista.map((d) => {
-          const activa = d.id === seleccionId
-          const celda = cn
-          ('flex h-12 items-center rounded-xl border-2 bg-secondary', activa? 'border-primary':'border-transparent')
+          const activa = d.claveDesvelada === seleccionId
+          const celda = cn(
+            'flex h-12 items-center rounded-xl border-2 bg-secondary',
+            activa ? 'border-primary' : 'border-transparent'
+          )
+          const pendiente = d.saldo > 0
           return (
             <button
-              key={d.id}
+              key={d.claveDesvelada}
               type="button"
               aria-pressed={activa}
-              onClick={() => setSeleccionId(activa ? null : d.id)}
-              className= "grid w-full grid-cols-[1fr_1.4fr_1fr] gap-2 text-sm"
+              onClick={() => setSeleccionId(activa ? null : d.claveDesvelada)}
+              className="grid w-full grid-cols-[1fr_1.4fr_1fr] gap-2 text-sm"
             >
               <span className={cn(celda, 'px-4 text-left text-muted-foreground')}>
-                {d.id}
+                {folioDesvelada(d.claveDesvelada)}
               </span>
               <span className={cn(celda, 'justify-center px-3 text-center')}>
-                {d.detalle}
+                {d.totalConsolas} consolas · {d.totalPersonas} personas · {fechaCorta(d.fechaHoraProgramada)}
               </span>
               <span
                 className={cn(
                   'flex h-12 items-center justify-center rounded-xl border font-semibold',
-                  d.pendiente
+                  pendiente
                     ? 'border-amber-500/70 bg-amber-500/15 text-amber-500'
                     : 'border-emerald-500/70 bg-emerald-500/15 text-emerald-500'
                 )}
               >
-                {d.pendiente ? 'Pendiente' : 'Vigente'}
+                {d.estadoDesvelada}
+                {pendiente ? ' · saldo' : ''}
               </span>
             </button>
           )
@@ -172,17 +214,13 @@ export function DesveladasPage(): React.JSX.Element {
         <Button
           variant="secondary"
           disabled={!seleccion}
-          onClick={() => setVista('detalle')}
+          onClick={() => seleccion && void abrirDetalle(seleccion.claveDesvelada)}
           className="h-12 min-w-48 rounded-xl px-4 font-bold"
         >
           Ver detalle
         </Button>
         <DemoButton onClick={() => setVista('nueva')}>Nueva desvelada</DemoButton>
-        {!seleccion && (
-          <p className="text-xs text-muted-foreground">
-            Selecciona una desvelada para ver su detalle.
-          </p>
-        )}
+        {!seleccion && <p className="text-xs text-muted-foreground">Selecciona una desvelada para ver su detalle.</p>}
       </div>
     </>
   )
