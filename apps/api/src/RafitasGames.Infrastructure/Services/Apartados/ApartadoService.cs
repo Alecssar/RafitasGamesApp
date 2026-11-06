@@ -32,7 +32,14 @@ public sealed class ApartadoService : IApartadoService
         CancellationToken cancellationToken = default)
     {
         await LiberarVencidosAsync(cancellationToken);
-        return await ConsultarAsync(null, cancellationToken);
+
+        // Solo los apartados del día de la jornada abierta; sin caja abierta, ninguno.
+        var jornada = await JornadaActual.ObtenerAbiertaAsync(_context, cancellationToken);
+        if (jornada is null)
+            return Array.Empty<ApartadoDto>();
+        var desde = JornadaActual.InicioDelDiaUtc(jornada);
+
+        return await ConsultarAsync(a => a.FechaHoraReservada >= desde, cancellationToken);
     }
 
     public async Task<ApartadoDto?> ObtenerPorIdAsync(
@@ -52,6 +59,9 @@ public sealed class ApartadoService : IApartadoService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(solicitud);
+
+        if (await JornadaActual.ObtenerAbiertaAsync(_context, cancellationToken) is null)
+            throw new ApartadoConflictoException(JornadaActual.MensajeSinJornada);
 
         // 1. Validar los datos que envía la app.
         var nombre = solicitud.NombreCliente?.Trim() ?? string.Empty;

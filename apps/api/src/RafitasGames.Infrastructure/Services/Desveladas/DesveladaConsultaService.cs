@@ -17,9 +17,16 @@ public sealed class DesveladaConsultaService : IDesveladaConsultaService
     public async Task<IReadOnlyList<DesveladaResumenDto>> ObtenerTodasAsync(
         CancellationToken cancellationToken = default)
     {
+        // Solo las desveladas de la jornada abierta (y las de la noche anterior,
+        // que siguen en curso hasta la mañana). Sin caja abierta, ninguna.
+        var jornada = await JornadaActual.ObtenerAbiertaAsync(_context, cancellationToken);
+        if (jornada is null)
+            return Array.Empty<DesveladaResumenDto>();
+        var desde = JornadaActual.InicioDelDiaUtc(jornada).AddDays(-1);
+
         var desveladas = await _context.Desveladas
             .AsNoTracking()
-            .Where(d => !d.Eliminado)
+            .Where(d => !d.Eliminado && d.FechaHoraProgramada >= desde)
             .OrderBy(d => d.FechaHoraProgramada)
             .ToListAsync(cancellationToken);
 

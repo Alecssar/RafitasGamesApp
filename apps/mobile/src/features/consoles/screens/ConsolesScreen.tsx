@@ -10,6 +10,7 @@ import {
   type ConsolaVista,
 } from '../services/consolasApi';
 import { obtenerSesionActivaPorConsola } from '../../sessions/services/sesionesApi';
+import { exigirCajaAbierta } from '../../cash/services/cajaApi';
 export function ConsolesScreen() {
   const { navigate } = useNavigation();
   const consultaSesionEnCurso = useRef(false);
@@ -55,6 +56,7 @@ export function ConsolesScreen() {
   ).length;
 const open = async (c: ConsolaVista) => {
   if (c.status === 'Disponible') {
+    if (!(await exigirCajaAbierta())) return;
     navigate('SessionConfig', {
       consoleId: c.claveConsola,
     });
