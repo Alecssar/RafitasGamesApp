@@ -669,12 +669,6 @@ if (claveSesionJuego) {
         datos.cantidadControles >= CONTROLS_MAX
       }
     />
-    <ActionButton
-      grow
-      label="Solicitar cancelación"
-      onPress={() => {}}
-      disabled
-    />
   </View>
   <View style={styles.actionRow}>
     <ActionButton
