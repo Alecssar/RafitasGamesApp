@@ -10,7 +10,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddControllers();
 
 // CORS: permite que la app de escritorio (Electron) llame a la API.
-// Solo se usa en desarrollo local.
+// Tambien sirve con la API en la nube.
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AppsLocales", politica => politica
@@ -42,18 +42,13 @@ if (app.Configuration.GetValue<bool>("SeedDevelopmentData"))
 
 
 // Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
+// Swagger tambien en la nube, para revisar que la API esta arriba (/swagger).
+app.UseSwagger();
+app.UseSwaggerUI();
 
 app.UseHttpsRedirection();
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseCors("AppsLocales");
-}
+app.UseCors("AppsLocales");
 
 app.UseAuthorization();
 
