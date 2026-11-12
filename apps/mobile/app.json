@@ -20,6 +20,11 @@
       "expo-status-bar",
       "@react-native-community/datetimepicker",
       "./plugins/permitirHttp"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "2d7e0676-e09c-41a5-aa02-8af770484676"
+      }
+    }
   }
 }
